@@ -1,0 +1,124 @@
+'use strict';
+// ---------- ППС: Патрульно-Поросячья Служба ----------
+const COPS_BY_STAR = [0, 2, 3, 5, 7, 9];
+
+const Police = {
+  wanted: 0, calm: 0, flow: null, flowT: 0, bust: 0, spawnT: 0, seen: false, seenT: 0,
+
+  reset() { this.wanted = 0; this.calm = 0; this.bust = 0; this.seen = false; },
+  stars() { return Math.min(5, Math.floor(this.wanted)); },
+
+  crime(amount, minStar = 0, msg = null) {
+    const before = this.stars();
+    this.wanted = Math.min(5.99, Math.max(this.wanted + amount, minStar));
+    this.calm = 0;
+    const s = this.stars();
+    if (s > before) {
+      HUD.starPulse = 1.2;
+      if (msg) HUD.say(msg, '#ff6b6b', 2);
+      if (before === 0) HUD.say(pick(['ППС выехала на вызов!', 'Хрюкополиция в пути!', 'Тебя ищут копы!']), '#6bb8ff', 2.5);
+    }
+  },
+
+  clearWanted() {
+    this.wanted = 0; this.calm = 0; this.bust = 0;
+    for (const c of G.cars) {
+      if (c.driver === 'police' && c.ai && c.ai.mode === 'chase') { c.siren = false; if (!attachToLane(c)) c.ai.lost = true; }
+    }
+  },
+
+  computeFlow() {
+    const N = World.N;
+    if (!this.flow) { this.flow = new Int16Array(N * N); this.q = new Int32Array(N * N); }
+    const f = this.flow, q = this.q; f.fill(-1);
+    const o = playerPos();
+    const sx = Math.floor(o.x / T), sy = Math.floor(o.y / T);
+    if (World.solidT(sx, sy)) return;
+    let h = 0, tl = 0; q[tl++] = sy * N + sx; f[sy * N + sx] = 0;
+    while (h < tl) {
+      const k = q[h++], x = k % N, y = (k / N) | 0, dv = f[k] + 1;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DIRV[d][0], ny = y + DIRV[d][1];
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const nk = ny * N + nx;
+        if (f[nk] >= 0 || World.solidT(nx, ny)) continue;
+        f[nk] = dv; q[tl++] = nk;
+      }
+    }
+  },
+
+  flowTarget(x, y) {
+    const f = this.flow, N = World.N;
+    let tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (!f || tx < 0 || ty < 0 || tx >= N || ty >= N || f[ty * N + tx] < 0) return null;
+    for (let s = 0; s < 3; s++) {
+      let best = f[ty * N + tx], bx = tx, by = ty;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const nx = tx + dx, ny = ty + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        if (dx && dy && (World.solidT(tx + dx, ty) || World.solidT(tx, ty + dy))) continue;
+        const v = f[ny * N + nx];
+        if (v >= 0 && v < best) { best = v; bx = nx; by = ny; }
+      }
+      if (bx === tx && by === ty) break;
+      tx = bx; ty = by;
+    }
+    return { x: (tx + 0.5) * T, y: (ty + 0.5) * T };
+  },
+
+  update(dt) {
+    const s = this.stars(), o = playerPos();
+    const chasers = [];
+    for (const c of G.cars) {
+      if (c.driver !== 'police' || c.state !== 'ok') continue;
+      if (s > 0 && c.ai && c.ai.mode !== 'chase' && d2(c.x, c.y, o.x, o.y) < 1000 * 1000) { c.ai.mode = 'chase'; c.siren = true; }
+      if (c.ai && c.ai.mode === 'chase') chasers.push(c);
+    }
+    if (s === 0) {
+      if (this.wanted > 0) this.wanted = Math.max(0, this.wanted - dt * 0.03);
+      if (chasers.length) this.clearWanted();
+      this.bust = 0;
+      return;
+    }
+    // подкрепление
+    this.spawnT -= dt;
+    if (this.spawnT <= 0) {
+      this.spawnT = s >= 4 ? 0.8 : 1.6;
+      if (chasers.length < COPS_BY_STAR[s]) {
+        const c = spawnLaneCar('police', o.x, o.y, 750, 1150, { driver: 'police' });
+        if (c) { c.ai.mode = 'chase'; c.siren = true; }
+      }
+    }
+    // поле путей до игрока
+    this.flowT -= dt;
+    if (this.flowT <= 0) { this.flowT = 0.4; this.computeFlow(); }
+
+    // видят ли игрока
+    this.seenT -= dt;
+    if (this.seenT <= 0) {
+      this.seenT = 0.3;
+      this.seen = chasers.some(c => d2(c.x, c.y, o.x, o.y) < 560 * 560 && World.los(c.x, c.y, o.x, o.y));
+    }
+    if (this.seen) this.calm = 0;
+    else {
+      this.calm += dt;
+      if (this.calm > 7 + s * 2.5) {
+        this.calm = 0;
+        this.wanted = s - 1;
+        HUD.starPulse = 0.8;
+        if (this.wanted < 1) { this.wanted = 0; this.clearWanted(); HUD.say('Оторвался! ППС потеряла след.', '#7CFF6B', 2.5); Sfx.jingle(true); }
+      }
+    }
+
+    // арест
+    let near = false;
+    for (const c of chasers) {
+      const d = dist(c.x, c.y, o.x, o.y);
+      if (P.car) { if (d < 80 && P.car.speed < 40 && c.speed < 140) near = true; }
+      else if (d < 75 && c.speed < 160) near = true;
+    }
+    if (near && !G.over) this.bust += dt; else this.bust = Math.max(0, this.bust - dt * 1.5);
+    if (this.bust > (P.car ? 1.6 : 0.7)) Game.busted();
+  },
+};

@@ -1,0 +1,499 @@
+'use strict';
+// ---------- Ядро игры ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- Ввод ----------
+const Keys = {}, Pressed = {};
+const BLOCK = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace'];
+window.addEventListener('keydown', e => {
+  if (!Keys[e.code]) Pressed[e.code] = true;
+  Keys[e.code] = true;
+  Sfx.init();
+  if (BLOCK.includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', e => { Keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in Keys) Keys[k] = false; });
+const down = (...c) => c.some(k => Keys[k]);
+const hit = (...c) => c.some(k => Pressed[k]);
+
+// Сенсорное управление (телефон/планшет)
+const Touch = {
+  on: false, stick: null, sx: 0, sy: 0, vx: 0, vy: 0, btn: {},
+  buttons() {
+    const r = Math.min(W, H) * 0.075 + 14;
+    return [
+      { id: 'KeyE', label: 'E', x: W - r * 1.3, y: H - r * 3.6, r },
+      { id: 'Space', label: 'ТОРМ', x: W - r * 1.3, y: H - r * 1.3, r },
+      { id: 'Enter', label: 'OK', x: W - r * 3.6, y: H - r * 1.3, r },
+      { id: 'KeyM', label: 'КАРТА', x: W - r * 1.1, y: r * 3.6, r: r * 0.7 },
+    ];
+  },
+  handle(e, type) {
+    this.on = true; Sfx.init();
+    e.preventDefault();
+    if (G.state === 'title') { Pressed.Enter = true; return; }
+    if (G.state === 'dialog' || G.state === 'win') { if (type === 'start') Pressed.Enter = true; return; }
+    if (G.state === 'map' && type === 'start') { Pressed.KeyM = true; return; }
+    for (const t of e.changedTouches) {
+      const x = t.clientX, y = t.clientY;
+      if (type === 'start') {
+        const b = this.buttons().find(b => Math.hypot(b.x - x, b.y - y) < b.r * 1.1);
+        if (b) { this.btn[t.identifier] = b.id; if (!Keys[b.id]) Pressed[b.id] = true; Keys[b.id] = true; continue; }
+        if (x < W * 0.5 && !this.stick) { this.stick = t.identifier; this.sx = x; this.sy = y; this.vx = 0; this.vy = 0; }
+      } else if (type === 'move') {
+        if (t.identifier === this.stick) { const dx = x - this.sx, dy = y - this.sy, l = Math.hypot(dx, dy), m = 60; this.vx = dx / Math.max(m, l); this.vy = dy / Math.max(m, l); }
+      } else {
+        if (t.identifier === this.stick) { this.stick = null; this.vx = 0; this.vy = 0; }
+        const id = this.btn[t.identifier]; if (id) { Keys[id] = false; delete this.btn[t.identifier]; }
+      }
+    }
+  },
+  draw(g) {
+    if (!this.on || G.state !== 'play') return;
+    g.globalAlpha = 0.35;
+    if (this.stick !== null) {
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(this.sx, this.sy, 60, 0, TAU); g.fill();
+      g.fillStyle = '#ff8fc0'; g.beginPath(); g.arc(this.sx + this.vx * 60, this.sy + this.vy * 60, 26, 0, TAU); g.fill();
+    }
+    for (const b of this.buttons()) {
+      g.fillStyle = Keys[b.id] ? '#ff8fc0' : '#fff'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fill();
+      g.globalAlpha = 0.8; g.fillStyle = '#000'; g.font = `${Math.round(b.r * 0.42)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(b.label, b.x, b.y); g.textBaseline = 'alphabetic'; g.globalAlpha = 0.35;
+    }
+    g.globalAlpha = 1;
+  },
+};
+canvas.addEventListener('touchstart', e => Touch.handle(e, 'start'), { passive: false });
+canvas.addEventListener('touchmove', e => Touch.handle(e, 'move'), { passive: false });
+canvas.addEventListener('touchend', e => Touch.handle(e, 'end'), { passive: false });
+canvas.addEventListener('touchcancel', e => Touch.handle(e, 'end'), { passive: false });
+canvas.addEventListener('mousedown', () => { Sfx.init(); if (G.state === 'title') Pressed.Enter = true; });
+
+// ---------- Состояние ----------
+const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 0, walkT: 0 };
+const G = {
+  state: 'title', time: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
+  cam: { x: 0, y: 0, z: 1, shake: 0 }, view: { x0: 0, y0: 0, x1: 0, y1: 0 },
+  over: null, dialog: null, spawnT: 0, saveT: 0, won: false, stats: { missions: 0 },
+};
+const playerPos = () => P.car || P;
+
+function isOnScreen(x, y, m) {
+  const v = G.view;
+  return x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
+}
+
+const Save = {
+  key: 'swinauto.save.v1', data: null,
+  load() { try { const s = localStorage.getItem(this.key); this.data = s ? JSON.parse(s) : null; } catch (e) { this.data = null; } },
+  save() {
+    if (G.state === 'title') return;
+    try {
+      this.data = { money: Math.floor(P.money), story: Missions.storyIdx, won: G.won, stats: G.stats };
+      localStorage.setItem(this.key, JSON.stringify(this.data));
+    } catch (e) { /* хранилище недоступно — играем без сохранений */ }
+  },
+};
+
+// ---------- Игра ----------
+const Game = {
+  init() {
+    World.gen(20251127);
+    Save.load();
+    const b = World.places.bacon || { x: World.N * T / 2, y: World.N * T / 2 };
+    const s = World.nearestTile(b.x, b.y, [TL.WALK]);
+    P.x = s.x; P.y = s.y;
+    G.cam.x = World.N * T / 2; G.cam.y = World.N * T / 2;
+    this.updateView();
+    for (const sp of World.parkSpots) {
+      const c = new Car(pick(['compact', 'sedan', 'sedan', 'pickup', 'sports', 'compact', 'taxi']), sp.x, sp.y, sp.a);
+      c.parked = true; G.cars.push(c);
+    }
+    for (let i = 0; i < 30; i++) spawnLaneCar(pick(TRAFFIC_MIX), G.cam.x, G.cam.y, 0, 1400, { visible: true });
+  },
+
+  start(cont) {
+    G.state = 'play';
+    if (cont && Save.data) { P.money = Save.data.money || 0; Missions.storyIdx = Save.data.story || 0; G.won = !!Save.data.won; G.stats = Save.data.stats || { missions: 0 }; }
+    else { P.money = 0; Missions.storyIdx = 0; G.won = false; G.stats = { missions: 0 }; }
+    HUD.shownMoney = P.money;
+    const b = World.places.bacon;
+    const s = World.nearestTile(b.x, b.y, [TL.WALK]);
+    P.x = s.x; P.y = s.y; P.hp = 100; P.car = null; P.a = 0;
+    G.cam.x = P.x; G.cam.y = P.y;
+    // убираем машины и прохожих рядом, чтобы всё заспавнилось заново вокруг игрока
+    G.cars = G.cars.filter(c => c.parked || d2(c.x, c.y, P.x, P.y) < 1500 * 1500);
+    HUD.big('$winAuto', 'Добро пожаловать в Свинополис!', '#ff8fc0', 3);
+    if (Missions.storyIdx < STORY.length) HUD.say('Дядя Бекон ждёт тебя у гаража — розовая метка «Б». Подойди и жми Enter.', '#ff8fc0', 7);
+    else HUD.say(`Цель: заработай ${fmtMoney(GOAL_MONEY)}!`, '#ffd54a', 5);
+    Save.save();
+  },
+
+  dialog(who, title, text, extra, onAccept) { G.dialog = { who, title, text, extra, onAccept }; G.state = 'dialog'; Sfx.click(); },
+
+  nearestCar() {
+    let best = null, bd = 1e9;
+    for (const c of G.cars) {
+      if (c.state === 'wreck') continue;
+      const d = dist(c.x, c.y, P.x, P.y), lim = c.m.l / 2 + 26;
+      if (d < lim && d < bd) { bd = d; best = c; }
+    }
+    return best;
+  },
+
+  enterCar(c) {
+    if (c.driver && c.driver !== 'player') {
+      const was = c.driver;
+      const ped = bailOut(c, false);
+      if (ped) { ped.sayIt(pick(SAY_JACK)); if (was === 'police') ped.shirt = '#1d3d8f'; }
+      const nearCop = G.cars.some(k => k !== c && k.driver === 'police' && d2(k.x, k.y, c.x, c.y) < 450 * 450);
+      if (was === 'police') Police.crime(1, 2, 'Угон машины ППС!');
+      else if (nearCop) Police.crime(0.6, 1, 'Угон на глазах у ППС!');
+      else Police.crime(0.3, 0);
+    }
+    c.driver = 'player'; c.parked = false; c.siren = false; c.ai = null; c.knock = 0;
+    P.car = c; P.stun = 0;
+    Sfx.door();
+    HUD.toast(`🚗 ${c.m.name}`); HUD.toast(`📻 ${pick(RADIO)}`);
+  },
+
+  exitCar(quiet) {
+    const c = P.car; if (!c) return;
+    const ca = Math.cos(c.a), sa = Math.sin(c.a), off = c.m.w / 2 + 14;
+    const opts = [[sa * off, -ca * off], [-sa * off, ca * off], [ca * (c.m.l / 2 + 14), sa * (c.m.l / 2 + 14)], [-ca * (c.m.l / 2 + 14), -sa * (c.m.l / 2 + 14)]];
+    let ok = opts.find(([dx, dy]) => !World.solid(c.x + dx, c.y + dy)) || [0, 0];
+    P.x = c.x + ok[0]; P.y = c.y + ok[1]; P.a = c.a; P.vx = 0; P.vy = 0;
+    const sp = c.speed;
+    c.driver = null; c.ctl.th = 0; c.ctl.st = 0;
+    P.car = null;
+    if (!quiet) {
+      Sfx.door();
+      if (sp > 160) { P.vx = c.vx * 0.5; P.vy = c.vy * 0.5; P.stun = 0.9; P.hp -= Math.min(25, sp * 0.04); HUD.say('Каскадёр-самоучка!', '#fff', 1.5); if (P.hp <= 0) Game.wasted('Неудачный прыжок'); }
+    }
+  },
+
+  busted() {
+    if (G.over) return;
+    const fine = Math.min(P.money, Math.round(200 + P.money * 0.08));
+    G.over = { type: 'busted', t: 3.5, fine, reason: 'ППС тебя повязала' };
+    P.money -= fine;
+    if (P.car) { P.car.ctl.th = 0; P.car.ctl.hb = true; }
+    Missions.fail('Тебя повязали');
+    Sfx.jingle(false);
+  },
+
+  wasted(reason) {
+    if (G.over) return;
+    const fine = Math.min(P.money, 150);
+    G.over = { type: 'wasted', t: 3.5, fine, reason };
+    P.money -= fine;
+    Missions.fail('Ты хрюкнулся');
+    Sfx.jingle(false);
+  },
+
+  respawn() {
+    const type = G.over.type; G.over = null;
+    if (P.car) { const c = P.car; this.exitCar(true); c.ctl.hb = true; }
+    Police.clearWanted();
+    G.cars = G.cars.filter(c => !(c.driver === 'police' && c.ai && c.ai.mode === 'chase') && !(c.ai && c.ai.lost));
+    const pl = World.places[type === 'busted' ? 'police' : 'hospital'] || World.places.bacon;
+    const s = World.nearestTile(pl.x, pl.y, [TL.WALK]);
+    P.x = s.x; P.y = s.y; P.hp = 100; P.stun = 0; P.vx = P.vy = 0;
+    G.cam.x = P.x; G.cam.y = P.y;
+    HUD.say(type === 'busted' ? 'Отпустили под подписку о невыхрюкивании.' : 'Врачи пришили пятачок обратно. Как новенький!', '#fff', 3.5);
+    Save.save();
+  },
+
+  updateView() {
+    const z = G.cam.z;
+    G.view.x0 = G.cam.x - W / 2 / z; G.view.x1 = G.cam.x + W / 2 / z;
+    G.view.y0 = G.cam.y - H / 2 / z; G.view.y1 = G.cam.y + H / 2 / z;
+  },
+};
+
+// ---------- Игрок ----------
+function playerInput(dt) {
+  if (G.over) {
+    if (P.car) { P.car.ctl.th = 0; P.car.ctl.st = 0; P.car.ctl.hb = true; }
+    return;
+  }
+  if (hit('KeyE', 'KeyF')) {
+    if (P.car) Game.exitCar(false);
+    else { const c = Game.nearestCar(); if (c) Game.enterCar(c); }
+  }
+  let ix = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
+  let iy = (down('KeyS', 'ArrowDown') ? 1 : 0) - (down('KeyW', 'ArrowUp') ? 1 : 0);
+  if (Touch.stick !== null) { ix = Math.abs(Touch.vx) > 0.25 ? Touch.vx : 0; iy = Math.abs(Touch.vy) > 0.25 ? Touch.vy : 0; }
+  if (P.car) {
+    const c = P.car;
+    c.ctl.th = -iy; c.ctl.st = ix; c.ctl.hb = down('Space');
+    if (hit('KeyH')) { Sfx.horn(); c.honk = 0.5; for (const p of G.peds) if (p.state === 'walk' && d2(p.x, p.y, c.x, c.y) < 150 * 150) { p.state = 'flee'; p.flee = 1.5; p.fx = p.x - c.x; p.fy = p.y - c.y; } }
+    return;
+  }
+  // пешком
+  if (P.stun > 0) {
+    P.stun -= dt;
+    moveBody(P, P.vx * dt, P.vy * dt, 7);
+    const f = Math.exp(-dt * 4); P.vx *= f; P.vy *= f;
+    return;
+  }
+  const l = Math.hypot(ix, iy);
+  if (l > 0) {
+    const sp = down('ShiftLeft', 'ShiftRight') ? 200 : 125;
+    const nx = ix / Math.max(1, l), ny = iy / Math.max(1, l);
+    moveBody(P, nx * sp * dt, ny * sp * dt, 7);
+    P.a = Math.atan2(ny, nx); P.walkT += dt * (sp / 125);
+    P.vx = nx * sp; P.vy = ny * sp;
+  } else { P.vx = 0; P.vy = 0; }
+  P.x = clamp(P.x, 8, World.N * T - 8); P.y = clamp(P.y, 8, World.N * T - 8);
+}
+
+// ---------- Симуляция мира ----------
+function simWorld(dt) {
+  const cars = G.cars;
+  for (const c of cars) controlCar(c, dt);
+  const sub = 2, h = dt / sub;
+  for (let s = 0; s < sub; s++) {
+    for (const c of cars) stepCar(c, h);
+    collideCars(cars);
+  }
+  for (const c of cars) postCar(c, dt);
+  for (const p of G.peds) { updatePed(p, dt); bodyVsCars(p, false); }
+  if (!P.car && G.state === 'play') bodyVsCars(P, true);
+  FX.update(dt);
+  G.cars = G.cars.filter(c => !c.dead);
+  G.peds = G.peds.filter(p => !p.dead);
+}
+
+function manageSpawns(dt) {
+  G.spawnT -= dt;
+  if (G.spawnT > 0) return;
+  G.spawnT = 0.35;
+  const o = G.state === 'title' ? G.cam : playerPos();
+  // удаляем далёкое
+  for (const c of G.cars) {
+    if (c === P.car || c.mission) continue;
+    const d = d2(c.x, c.y, o.x, o.y);
+    const far = c.parked ? (c.state === 'wreck' && d > 1800 * 1800) : d > 1700 * 1700;
+    const lost = c.ai && c.ai.lost && !isOnScreen(c.x, c.y, 100);
+    const abandoned = !c.driver && !c.parked && d > 2600 * 2600;
+    if ((far && !isOnScreen(c.x, c.y, 100)) || lost || abandoned) c.dead = true;
+  }
+  for (const p of G.peds) if (!p.mission && d2(p.x, p.y, o.x, o.y) > 1500 * 1500 && !isOnScreen(p.x, p.y, 50)) p.dead = true;
+  // трафик
+  let traffic = 0;
+  for (const c of G.cars) if (c.driver && c.driver !== 'player' && c.ai && c.ai.mode === 'traffic' && d2(c.x, c.y, o.x, o.y) < 1500 * 1500) traffic++;
+  if (traffic < 26) {
+    const isCop = Math.random() < 0.07;
+    spawnLaneCar(isCop ? 'police' : pick(TRAFFIC_MIX), o.x, o.y, 700, 1300, { driver: isCop ? 'police' : 'ai' });
+  }
+  // пешеходы
+  let peds = 0;
+  for (const p of G.peds) if (d2(p.x, p.y, o.x, o.y) < 1400 * 1400) peds++;
+  for (let k = 0; k < 3 && peds < 48; k++) {
+    const a = rand(0, TAU), r = rand(500, 1200);
+    const x = o.x + Math.cos(a) * r, y = o.y + Math.sin(a) * r;
+    const tx = Math.floor(x / T), ty = Math.floor(y / T);
+    if (!PED_OK[World.type(tx, ty)]) continue;
+    const px = (tx + 0.5) * T + rand(-14, 14), py = (ty + 0.5) * T + rand(-14, 14);
+    if (isOnScreen(px, py, 40)) continue;
+    if (spawnPed(px, py)) peds++;
+  }
+}
+
+function updateCamera(dt) {
+  const cam = G.cam;
+  const base = clamp(Math.min(W / 1280, H / 760) * 1.05, 0.5, 1.4);
+  if (G.state === 'title') {
+    const a = G.time * 0.05;
+    const tx = World.N * T / 2 + Math.cos(a) * 1300, ty = World.N * T / 2 + Math.sin(a * 1.3) * 1100;
+    cam.x += (tx - cam.x) * Math.min(1, dt * 0.8); cam.y += (ty - cam.y) * Math.min(1, dt * 0.8);
+    cam.z = base * 0.85;
+  } else {
+    const o = playerPos(), vx = o.vx || 0, vy = o.vy || 0, sp = Math.hypot(vx, vy);
+    const k = 1 - Math.exp(-dt * 4);
+    cam.x += (o.x + vx * 0.42 - cam.x) * k; cam.y += (o.y + vy * 0.42 - cam.y) * k;
+    const tz = base * (P.car ? clamp(1 - sp / 1500, 0.66, 1) : 1.12);
+    cam.z += (tz - cam.z) * (1 - Math.exp(-dt * 1.5));
+  }
+  cam.shake *= Math.exp(-dt * 6);
+  const hw = W / 2 / cam.z, hh = H / 2 / cam.z, M = World.N * T;
+  cam.x = hw * 2 < M ? clamp(cam.x, hw, M - hw + 2 * T) : M / 2;
+  cam.y = hh * 2 < M ? clamp(cam.y, hh, M - hh) : M / 2;
+  Game.updateView();
+}
+
+// ---------- Обновление ----------
+function update(dt) {
+  G.time += dt;
+  HUD.update(dt);
+  if (G.state === 'title') {
+    if (hit('Enter', 'NumpadEnter', 'Space')) Game.start(false);
+    else if (hit('KeyC') && Save.data) Game.start(true);
+    simWorld(dt); manageSpawns(dt); updateCamera(dt);
+    return;
+  }
+  if (G.state === 'dialog') {
+    if (hit('Enter', 'NumpadEnter')) { const d = G.dialog; G.dialog = null; G.state = 'play'; d.onAccept && d.onAccept(); }
+    else if (hit('Escape', 'Backspace')) { G.dialog = null; G.state = 'play'; }
+    return;
+  }
+  if (G.state === 'pause') { if (hit('Escape', 'KeyP')) G.state = 'play'; return; }
+  if (G.state === 'map') { if (hit('KeyM', 'Escape', 'Tab')) G.state = 'play'; return; }
+  if (G.state === 'win') { if (hit('Enter', 'NumpadEnter')) G.state = 'play'; return; }
+
+  if (hit('Escape', 'KeyP')) { G.state = 'pause'; return; }
+  if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
+  if (hit('KeyN')) Sfx.toggle();
+
+  playerInput(dt);
+  simWorld(dt);
+  Police.update(dt);
+  Missions.update(dt);
+  Missions.services(dt);
+  manageSpawns(dt);
+  updateCamera(dt);
+  Sfx.update();
+
+  if (G.over) { G.over.t -= dt; if (G.over.t <= 0) Game.respawn(); }
+  const o = playerPos();
+  HUD.setArea(DISTRICTS[World.districtAt(o.x / T, o.y / T)].name);
+  G.saveT += dt; if (G.saveT > 15) { G.saveT = 0; Save.save(); }
+  if (!G.won && P.money >= GOAL_MONEY && Missions.storyIdx >= STORY.length) { G.won = true; G.state = 'win'; Sfx.jingle(true); Save.save(); }
+}
+
+// ---------- Отрисовка ----------
+function draw() {
+  const g = ctx, cam = G.cam, z = cam.z;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.fillStyle = '#2b78bd'; g.fillRect(0, 0, W, H);
+  const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
+  g.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - (cam.x + sx) * z), DPR * (H / 2 - (cam.y + sy) * z));
+
+  Render.drawGround(g);
+  FX.drawSkids(g);
+
+  // наземные метки
+  const tg = G.state === 'play' ? Missions.target() : null;
+  if (G.state !== 'title') {
+    if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, gv.color, 46, gv.letter); }
+    for (const sv of SERVICES) {
+      const p = World.places[sv.id];
+      if (p && (sv.id.startsWith('paint') || sv.id === 'scrap') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
+    }
+    if (tg && !(tg instanceof Car) && !(tg instanceof Ped)) Render.marker(g, tg.x, tg.y, '#ffd54a', 50);
+  }
+
+  const v = G.view;
+  for (const p of G.peds) if (p.state === 'down' && isOnScreen(p.x, p.y, 30)) drawPed(g, p);
+  FX.draw(g, false);
+  for (const c of G.cars) if (c.state === 'wreck' && isOnScreen(c.x, c.y, 60)) drawCar(g, c);
+  for (const c of G.cars) if (c.state !== 'wreck' && isOnScreen(c.x, c.y, 60)) drawCar(g, c);
+  for (const p of G.peds) if (p.state !== 'down' && isOnScreen(p.x, p.y, 30)) drawPed(g, p);
+  if (G.state !== 'title' && !P.car) drawPlayerFoot(g);
+  FX.draw(g, true);
+  Render.drawTrees(g);
+  Render.drawBuildings(g);
+  if (tg) Render.arrow(g, tg.x, tg.y, '#ffd54a');
+  drawBubbles(g);
+
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (G.state === 'title') { drawTitle(g); return; }
+  HUD.draw(g);
+  Touch.draw(g);
+  if (G.over) drawOver(g);
+  if (G.state === 'dialog' && G.dialog) HUD.drawDialog(g, G.dialog);
+  if (G.state === 'map') HUD.drawBigMap(g);
+  if (G.state === 'pause') drawPause(g);
+  if (G.state === 'win') drawWin(g);
+}
+
+function logo(g, x, y, size) {
+  g.save(); g.translate(x, y);
+  g.rotate(-0.06 + Math.sin(G.time * 1.5) * 0.015);
+  g.font = `${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.lineWidth = size * 0.22; g.strokeStyle = '#000'; g.strokeText('$winAuto', 0, 0);
+  const gr = g.createLinearGradient(0, -size / 2, 0, size / 2);
+  gr.addColorStop(0, '#ffd1e0'); gr.addColorStop(0.5, '#ff6fa8'); gr.addColorStop(1, '#b0245e');
+  g.fillStyle = gr; g.fillText('$winAuto', 0, 0);
+  g.lineWidth = size * 0.04; g.strokeStyle = '#ffd54a'; g.strokeText('$winAuto', 0, 0);
+  g.textBaseline = 'alphabetic';
+  g.restore();
+}
+
+function drawTitle(g) {
+  const gr = g.createLinearGradient(0, 0, 0, H);
+  gr.addColorStop(0, 'rgba(20,5,15,0.55)'); gr.addColorStop(1, 'rgba(20,5,15,0.85)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  const s = clamp(Math.min(W / 900, H / 650), 0.45, 1.4);
+  HUD.pigFace(g, W / 2, H * 0.2, 1.1 * s);
+  logo(g, W / 2, H * 0.38, 110 * s);
+  g.textAlign = 'center';
+  g.font = `${22 * s}px ${FONT}`; outlined(g, 'Город Свинополис. Угоняй. Хрюкай. Богатей.', W / 2, H * 0.38 + 85 * s, '#ffe7a3', '#000', 5);
+  const blink = (G.time * 2 | 0) % 2;
+  g.font = `${28 * s}px ${FONT}`;
+  outlined(g, Touch.on ? 'Коснись экрана — новая игра' : 'Enter — новая игра', W / 2, H * 0.6, blink ? '#fff' : '#ff8fc0', '#000', 6);
+  if (Save.data) { g.font = `${21 * s}px ${FONT}`; outlined(g, `C — продолжить (${fmtMoney(Save.data.money || 0)}, миссия ${Math.min((Save.data.story || 0) + 1, STORY.length)}/${STORY.length})`, W / 2, H * 0.6 + 40 * s, '#9dff8a', '#000', 5); }
+  g.font = `${16 * s}px ${FONT}`;
+  const lines = ['WASD / стрелки — ходить и рулить     Пробел — ручник     E — сесть / выйти из машины',
+    'Enter — взять задание     Backspace — бросить задание     H — гудок     Shift — бег',
+    'M — карта     N — звук     Esc — пауза'];
+  lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.78 + i * 26 * s, '#ddd', '#000', 4));
+}
+
+function drawPause(g) {
+  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, W, H);
+  logo(g, W / 2, H * 0.25, 70);
+  g.textAlign = 'center'; g.font = `40px ${FONT}`; outlined(g, 'ПАУЗА', W / 2, H * 0.42, '#fff', '#000', 6);
+  g.font = `18px ${FONT}`;
+  const lines = ['WASD / стрелки — ходить и рулить', 'Пробел — ручник (дрифт!)', 'E — угнать машину / выйти', 'Enter — взять задание у метки', 'Backspace — бросить задание',
+    'H — гудок · Shift — бег · M — карта · N — звук', '', 'Звёзды розыска гаснут, если копы тебя не видят.', '«Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.', '', 'Esc — продолжить'];
+  lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.5 + i * 26, '#eee', '#000', 4));
+  g.font = `16px ${FONT}`; outlined(g, `Выполнено заданий: ${G.stats.missions}   Сюжет: ${Math.min(Missions.storyIdx, STORY.length)}/${STORY.length}`, W / 2, H - 30, '#ffd54a', '#000', 4);
+}
+
+function drawOver(g) {
+  const o = G.over, k = clamp((3.5 - o.t) * 2, 0, 1);
+  g.fillStyle = o.type === 'busted' ? `rgba(20,40,120,${0.35 * k})` : `rgba(120,0,0,${0.35 * k})`; g.fillRect(0, 0, W, H);
+  g.globalAlpha = k; g.textAlign = 'center';
+  const s = clamp(W / 900, 0.6, 1.3);
+  g.font = `${84 * s}px ${FONT}`;
+  outlined(g, o.type === 'busted' ? 'ПОВЯЗАЛИ!' : 'ХРЮКНУЛСЯ!', W / 2, H * 0.45, o.type === 'busted' ? '#6bb8ff' : '#ff5050', '#000', 12);
+  g.font = `${24 * s}px ${FONT}`;
+  outlined(g, o.reason + (o.fine ? ` · −${fmtMoney(o.fine)}` : ''), W / 2, H * 0.45 + 50 * s, '#fff', '#000', 6);
+  g.globalAlpha = 1;
+}
+
+function drawWin(g) {
+  g.fillStyle = 'rgba(30,10,20,0.8)'; g.fillRect(0, 0, W, H);
+  HUD.pigFace(g, W / 2, H * 0.22, 1.2);
+  logo(g, W / 2, H * 0.42, 80);
+  g.textAlign = 'center'; g.font = `34px ${FONT}`;
+  outlined(g, 'ТЫ — ГЛАВНЫЙ БОРОВ СВИНОПОЛИСА!', W / 2, H * 0.56, '#ffd54a', '#000', 7);
+  g.font = `20px ${FONT}`;
+  outlined(g, `Заработано ${fmtMoney(P.money)}. Город у твоих копытец.`, W / 2, H * 0.63, '#fff', '#000', 5);
+  outlined(g, 'Enter — продолжить хулиганить', W / 2, H * 0.72, '#ff8fc0', '#000', 5);
+}
+
+// ---------- Запуск ----------
+Game.init();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  try { update(dt); draw(); }
+  catch (e) { console.error(e); }
+  for (const k in Pressed) delete Pressed[k];
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"`).catch(() => {});
