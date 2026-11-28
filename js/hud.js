@@ -51,14 +51,15 @@ const HUD = {
 
     // район / тосты
     g.textAlign = 'left';
+    const tx = Touch.on ? (this.mmR() * 2 + 34) / sc : 20;
     if (this.area && this.area.t > 0) {
       g.globalAlpha = clamp(this.area.t, 0, 1);
-      g.font = `26px ${FONT}`; outlined(g, this.area.name, 20, 42, '#ffe7a3', '#000', 6);
+      g.font = `26px ${FONT}`; outlined(g, this.area.name, tx, 42, '#ffe7a3', '#000', 6);
       g.globalAlpha = 1;
     }
     this.toasts.forEach((t, i) => {
       g.globalAlpha = clamp(t.t, 0, 1); g.font = `17px ${FONT}`;
-      outlined(g, t.text, 20, 74 + i * 24, '#fff', '#000', 4); g.globalAlpha = 1;
+      outlined(g, t.text, tx, 74 + i * 24, '#fff', '#000', 4); g.globalAlpha = 1;
     });
 
     // задание
@@ -79,8 +80,8 @@ const HUD = {
     // подсказки
     let prompt = null;
     if (!G.over) {
-      if (Missions.giverNear) prompt = `[Enter] ${Missions.giverNear.name}`;
-      else if (!P.car) { const c = Game.nearestCar(); if (c) prompt = `[E] Сесть: ${c.m.name}${c.driver ? ' (угон!)' : ''}`; }
+      if (Missions.giverNear) prompt = `${Touch.on ? "[OK]" : "[Enter]"} ${Missions.giverNear.name}`;
+      else if (!P.car) { const c = Game.nearestCar(); if (c) prompt = `${Touch.on ? "[СЕСТЬ]" : "[E]"} Сесть: ${c.m.name}${c.driver ? ' (угон!)' : ''}`; }
     }
     if (this.hintText) prompt = this.hintText;
     if (prompt) {
@@ -94,7 +95,7 @@ const HUD = {
     g.textAlign = 'center';
     this.subs.forEach((s, i) => {
       g.globalAlpha = clamp(s.t * 2, 0, 1); g.font = `19px ${FONT}`;
-      const lines = wrapText(g, s.text, Math.min(760, w - 300));
+      const lines = wrapText(g, s.text, Touch.on && P.car ? Math.max(220, w - 2 * (Math.min(W, H) * 0.5 + 40) / sc) : Math.min(760, w - 300));
       lines.forEach((ln, k) => outlined(g, ln, w / 2, h - 95 + (i - this.subs.length + 1) * 30 - (lines.length - 1 - k) * 24, s.color, '#000', 5));
       g.globalAlpha = 1;
     });
@@ -111,15 +112,17 @@ const HUD = {
     }
 
     // здоровье / машина / скорость
-    this.drawStatus(g, w, h);
+    if (Touch.on) this.drawStatus(g, 24 / sc, (this.mmR() * 2 + 52) / sc);
+    else this.drawStatus(g, w - 230, h - 70);
     g.restore();
 
     this.drawMinimap(g);
     this.drawEdgeArrow(g);
   },
 
-  drawStatus(g, w, h) {
-    const x = w - 230, y = h - 70;
+  mmR() { return Math.round(clamp(Math.min(W, H) * (Touch.on ? 0.13 : 0.14), 56, 105)); },
+
+  drawStatus(g, x, y) {
     g.fillStyle = 'rgba(0,0,0,0.5)'; rrect(g, x - 10, y - 14, 230, P.car ? 70 : 40, 12); g.fill();
     g.font = `16px ${FONT}`; g.textAlign = 'left';
     g.fillStyle = '#ff6b8a'; g.fillText('♥', x, y + 6);
@@ -136,7 +139,7 @@ const HUD = {
   },
 
   drawMinimap(g) {
-    const R = Math.round(clamp(Math.min(W, H) * 0.14, 60, 105)), cx = 14 + R, cy = H - 14 - R;
+    const R = this.mmR(), cx = 14 + R, cy = Touch.on ? 14 + R : H - 14 - R;
     const o = playerPos(), sc = 2.4 / T, mm = World.minimap, ms = mm.width / (World.N * T);
     g.save();
     g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fillStyle = '#2b78bd'; g.fill(); g.clip();
@@ -253,6 +256,7 @@ const HUD = {
     if (d.extra) { g.fillStyle = '#9dff8a'; g.fillText(d.extra, x + 30, by + 4); by += 30; }
     g.textAlign = 'center'; g.font = `18px ${FONT}`;
     g.fillStyle = '#fff';
-    g.fillText(d.onAccept ? '[Enter] Берусь!      [Esc] Не сейчас' : '[Enter] Понял', x + w / 2, by + 8);
+    const yes = Touch.on ? 'Коснись — берусь!' : '[Enter] Берусь!', no = Touch.on ? 'Коснись слева внизу — не сейчас' : '[Esc] Не сейчас';
+    g.fillText(d.onAccept ? `${yes}      ${no}` : (Touch.on ? 'Коснись — понял' : '[Enter] Понял'), x + w / 2, by + 8);
   },
 };

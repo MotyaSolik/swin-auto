@@ -25,51 +25,174 @@ window.addEventListener('blur', () => { for (const k in Keys) Keys[k] = false; }
 const down = (...c) => c.some(k => Keys[k]);
 const hit = (...c) => c.some(k => Pressed[k]);
 
-// Сенсорное управление (телефон/планшет)
+// Сенсорное управление (телефон/планшет): пешком — джойстик, в машине — руль и педали
 const Touch = {
-  on: false, stick: null, sx: 0, sy: 0, vx: 0, vy: 0, btn: {},
-  buttons() {
-    const r = Math.min(W, H) * 0.075 + 14;
-    return [
-      { id: 'KeyE', label: 'E', x: W - r * 1.3, y: H - r * 3.6, r },
-      { id: 'Space', label: 'ТОРМ', x: W - r * 1.3, y: H - r * 1.3, r },
-      { id: 'Enter', label: 'OK', x: W - r * 3.6, y: H - r * 1.3, r },
-      { id: 'KeyM', label: 'КАРТА', x: W - r * 1.1, y: r * 3.6, r: r * 0.7 },
-    ];
+  on: !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches),
+  stick: null, sx: 0, sy: 0, vx: 0, vy: 0, btn: {},
+  wheel: null, wAng: 0, wLast: 0,
+  WMAX: 2.0,  // максимальный поворот руля, рад
+
+  layout() {
+    const r = Math.min(W, H), pad = Math.max(16, r * 0.04);
+    const L = { buttons: [], wheel: null };
+    const sc = clamp(Math.min(W / 1100, H / 700), 0.65, 1.3), sr = r * 0.055;
+    if (P.car) {
+      const R = r * 0.2;
+      L.wheel = { x: pad + R, y: H - pad - R, r: R };
+      const gw = r * 0.15, gh = r * 0.3, bw = r * 0.19, bh = r * 0.2, cr = r * 0.075;
+      const gas = { id: 'ArrowUp', pedal: true, rect: true, x: W - pad - gw, y: H - pad - gh, w: gw, h: gh, label: 'ГАЗ', col: '#4fd36a' };
+      const brake = { id: 'ArrowDown', pedal: true, rect: true, x: gas.x - pad * 0.8 - bw, y: H - pad - bh, w: bw, h: bh, label: 'ТОРМОЗ', col: '#ff5a5a' };
+      L.buttons.push(gas, brake,
+        { id: 'Space', x: brake.x + bw / 2, y: brake.y - pad * 0.6 - cr, r: cr, label: 'РУЧНИК' },
+        { id: 'KeyE', x: gas.x + gw / 2, y: gas.y - pad * 0.6 - cr, r: cr, label: 'ВЫЙТИ' },
+        { id: 'KeyH', x: brake.x - pad * 1.2 - cr * 0.8, y: H - pad - cr * 0.8, r: cr * 0.8, label: 'БИП' });
+    } else {
+      const cr = r * 0.085;
+      L.buttons.push(
+        { id: 'KeyE', x: W - pad - cr, y: H - pad - cr * 3.4, r: cr, label: 'СЕСТЬ' },
+        { id: 'ShiftLeft', x: W - pad - cr * 3.4, y: H - pad - cr, r: cr, label: 'БЕГ' });
+    }
+    // маленькие кнопки под звёздами розыска
+    const yy = sc * 105 + sr;
+    L.buttons.push(
+      { id: 'Escape', x: W - pad - sr, y: yy, r: sr, label: 'II' },
+      { id: 'KeyM', x: W - pad - sr * 3.4, y: yy, r: sr, label: 'КАРТА' },
+      { id: 'Enter', x: W - pad - sr * 5.8, y: yy, r: sr, label: 'OK' });
+    return L;
   },
+
+  hitBtn(L, x, y) {
+    return L.buttons.find(b => b.rect
+      ? x > b.x - 10 && x < b.x + b.w + 10 && y > b.y - 10 && y < b.y + b.h + 10
+      : Math.hypot(b.x - x, b.y - y) < b.r * 1.15);
+  },
+
+  press(id) { if (!Keys[id]) Pressed[id] = true; Keys[id] = true; },
+  release(id) { if (!Object.values(this.btn).includes(id)) Keys[id] = false; },
+
   handle(e, type) {
     this.on = true; Sfx.init();
     e.preventDefault();
     if (G.state === 'title') { Pressed.Enter = true; return; }
-    if (G.state === 'dialog' || G.state === 'win') { if (type === 'start') Pressed.Enter = true; return; }
-    if (G.state === 'map' && type === 'start') { Pressed.KeyM = true; return; }
+    if (G.state === 'dialog') {
+      if (type === 'start') { const t = e.changedTouches[0]; if (t && t.clientY > H * 0.5 && t.clientX < W * 0.3) Pressed.Escape = true; else Pressed.Enter = true; }
+      return;
+    }
+    if (G.state === 'win') { if (type === 'start') Pressed.Enter = true; return; }
+    if (G.state === 'map' || G.state === 'pause') { if (type === 'start') Pressed.Escape = true; return; }
+    const L = this.layout();
     for (const t of e.changedTouches) {
-      const x = t.clientX, y = t.clientY;
+      const x = t.clientX, y = t.clientY, id = t.identifier;
       if (type === 'start') {
-        const b = this.buttons().find(b => Math.hypot(b.x - x, b.y - y) < b.r * 1.1);
-        if (b) { this.btn[t.identifier] = b.id; if (!Keys[b.id]) Pressed[b.id] = true; Keys[b.id] = true; continue; }
-        if (x < W * 0.5 && !this.stick) { this.stick = t.identifier; this.sx = x; this.sy = y; this.vx = 0; this.vy = 0; }
+        const b = this.hitBtn(L, x, y);
+        if (b) { this.btn[id] = b.id; this.press(b.id); continue; }
+        if (L.wheel && this.wheel === null && Math.hypot(x - L.wheel.x, y - L.wheel.y) < L.wheel.r * 1.5) {
+          this.wheel = id; this.wLast = Math.atan2(y - L.wheel.y, x - L.wheel.x); continue;
+        }
+        if (!P.car && x < W * 0.5 && this.stick === null) { this.stick = id; this.sx = x; this.sy = y; this.vx = 0; this.vy = 0; }
       } else if (type === 'move') {
-        if (t.identifier === this.stick) { const dx = x - this.sx, dy = y - this.sy, l = Math.hypot(dx, dy), m = 60; this.vx = dx / Math.max(m, l); this.vy = dy / Math.max(m, l); }
+        if (id === this.wheel && L.wheel) {
+          const dx = x - L.wheel.x, dy = y - L.wheel.y;
+          if (Math.hypot(dx, dy) > L.wheel.r * 0.2) {
+            const a = Math.atan2(dy, dx);
+            this.wAng = clamp(this.wAng + angDiff(this.wLast, a), -this.WMAX, this.WMAX);
+            this.wLast = a;
+          }
+        } else if (id === this.stick) {
+          const dx = x - this.sx, dy = y - this.sy, l = Math.hypot(dx, dy), m = 60;
+          this.vx = dx / Math.max(m, l); this.vy = dy / Math.max(m, l);
+        } else if (this.btn[id] === 'ArrowUp' || this.btn[id] === 'ArrowDown') {
+          // палец можно перекатывать между газом и тормозом
+          const b = this.hitBtn(L, x, y);
+          if (b && b.pedal && b.id !== this.btn[id]) { const old = this.btn[id]; this.btn[id] = b.id; this.release(old); this.press(b.id); }
+        }
       } else {
-        if (t.identifier === this.stick) { this.stick = null; this.vx = 0; this.vy = 0; }
-        const id = this.btn[t.identifier]; if (id) { Keys[id] = false; delete this.btn[t.identifier]; }
+        if (id === this.stick) { this.stick = null; this.vx = 0; this.vy = 0; }
+        if (id === this.wheel) this.wheel = null;
+        const bid = this.btn[id];
+        if (bid) { delete this.btn[id]; this.release(bid); }
       }
     }
   },
+
+  update(dt) {
+    if (this.wheel === null) this.wAng *= Math.exp(-dt * 9);
+    if (!P.car) { this.wheel = null; this.wAng = 0; }
+  },
+  steer() { return clamp(this.wAng / 1.4, -1, 1); },
+
   draw(g) {
     if (!this.on || G.state !== 'play') return;
-    g.globalAlpha = 0.35;
+    const L = this.layout();
+    g.save();
     if (this.stick !== null) {
+      g.globalAlpha = 0.35;
       g.fillStyle = '#fff'; g.beginPath(); g.arc(this.sx, this.sy, 60, 0, TAU); g.fill();
       g.fillStyle = '#ff8fc0'; g.beginPath(); g.arc(this.sx + this.vx * 60, this.sy + this.vy * 60, 26, 0, TAU); g.fill();
+    } else if (!P.car) {
+      g.globalAlpha = 0.18; g.fillStyle = '#fff';
+      g.beginPath(); g.arc(90, H - 110, 56, 0, TAU); g.fill();
+      g.globalAlpha = 0.5; g.font = `13px ${FONT}`; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText('джойстик', 90, H - 106);
     }
-    for (const b of this.buttons()) {
-      g.fillStyle = Keys[b.id] ? '#ff8fc0' : '#fff'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fill();
-      g.globalAlpha = 0.8; g.fillStyle = '#000'; g.font = `${Math.round(b.r * 0.42)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(b.label, b.x, b.y); g.textBaseline = 'alphabetic'; g.globalAlpha = 0.35;
+    if (L.wheel) this.drawWheel(g, L.wheel);
+    for (const b of L.buttons) {
+      const on = !!Keys[b.id];
+      if (b.rect) this.drawPedal(g, b, on);
+      else {
+        g.globalAlpha = on ? 0.75 : 0.45;
+        g.fillStyle = on ? '#ff8fc0' : '#fff'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fill();
+        g.globalAlpha = 0.9; g.fillStyle = '#111';
+        g.font = `${Math.round(b.r * (b.label.length > 3 ? 0.36 : 0.55))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(b.label, b.x, b.y + 1); g.textBaseline = 'alphabetic';
+      }
     }
+    g.restore();
+  },
+
+  drawWheel(g, w) {
+    g.save(); g.translate(w.x, w.y); g.rotate(this.wAng);
+    g.globalAlpha = 0.8;
+    const R = w.r, rim = R * 0.17;
+    g.lineWidth = rim; g.strokeStyle = '#1d1d22';
+    g.beginPath(); g.arc(0, 0, R - rim / 2, 0, TAU); g.stroke();
+    g.lineWidth = rim * 0.25; g.strokeStyle = 'rgba(255,255,255,0.25)';
+    g.beginPath(); g.arc(0, 0, R - rim * 0.3, Math.PI * 1.1, Math.PI * 1.9); g.stroke();
+    // метка «верх»
+    g.lineWidth = rim; g.strokeStyle = '#ff6fa8';
+    g.beginPath(); g.arc(0, 0, R - rim / 2, -Math.PI / 2 - 0.12, -Math.PI / 2 + 0.12); g.stroke();
+    // спицы
+    g.strokeStyle = '#2c2c33'; g.lineWidth = R * 0.16; g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-R * 0.8, R * 0.05); g.lineTo(R * 0.8, R * 0.05);
+    g.moveTo(0, R * 0.1); g.lineTo(0, R * 0.8);
+    g.stroke(); g.lineCap = 'butt';
+    // ступица со свиным пятачком
+    g.fillStyle = '#f4a6b8'; g.beginPath(); g.arc(0, R * 0.05, R * 0.27, 0, TAU); g.fill();
+    g.fillStyle = '#d97a93'; g.beginPath(); g.ellipse(0, R * 0.05, R * 0.15, R * 0.11, 0, 0, TAU); g.fill();
+    g.fillStyle = '#7a2f45';
+    g.beginPath(); g.ellipse(-R * 0.055, R * 0.05, R * 0.03, R * 0.05, 0, 0, TAU); g.ellipse(R * 0.055, R * 0.05, R * 0.03, R * 0.05, 0, 0, TAU); g.fill();
+    g.restore();
+  },
+
+  drawPedal(g, b, on) {
+    g.save();
+    const k = on ? 0.94 : 1, cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+    g.translate(cx, cy); g.scale(k, k);
+    const x = -b.w / 2, y = -b.h / 2;
+    g.globalAlpha = on ? 0.9 : 0.7;
+    g.fillStyle = '#26262c'; rrect(g, x, y, b.w, b.h, 10); g.fill();
+    g.lineWidth = 3; g.strokeStyle = on ? b.col : 'rgba(255,255,255,0.35)'; g.stroke();
+    // рифлёная резина
+    g.strokeStyle = on ? b.col : '#4a4a52'; g.lineWidth = Math.max(3, b.h * 0.035);
+    g.beginPath();
+    const n = Math.max(3, Math.round(b.h / 18));
+    for (let i = 1; i < n; i++) { const yy = y + b.h * i / n; g.moveTo(x + 8, yy); g.lineTo(x + b.w - 8, yy); }
+    g.stroke();
     g.globalAlpha = 1;
+    g.font = `${Math.round(Math.min(b.w * 0.2, 18))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    outlined(g, b.label, 0, y + b.h - 14 > 0 ? 0 : 0, '#fff', '#000', 4);
+    g.textBaseline = 'alphabetic';
+    g.restore();
   },
 };
 canvas.addEventListener('touchstart', e => Touch.handle(e, 'start'), { passive: false });
@@ -133,7 +256,7 @@ const Game = {
     // убираем машины и прохожих рядом, чтобы всё заспавнилось заново вокруг игрока
     G.cars = G.cars.filter(c => c.parked || d2(c.x, c.y, P.x, P.y) < 1500 * 1500);
     HUD.big('$winAuto', 'Добро пожаловать в Свинополис!', '#ff8fc0', 3);
-    if (Missions.storyIdx < STORY.length) HUD.say('Дядя Бекон ждёт тебя у гаража — розовая метка «Б». Подойди и жми Enter.', '#ff8fc0', 7);
+    if (Missions.storyIdx < STORY.length) HUD.say(`Дядя Бекон ждёт тебя у гаража — розовая метка «Б». Подойди и жми ${Touch.on ? 'OK' : 'Enter'}.`, '#ff8fc0', 7);
     else HUD.say(`Цель: заработай ${fmtMoney(GOAL_MONEY)}!`, '#ffd54a', 5);
     Save.save();
   },
@@ -235,6 +358,7 @@ function playerInput(dt) {
   if (Touch.stick !== null) { ix = Math.abs(Touch.vx) > 0.25 ? Touch.vx : 0; iy = Math.abs(Touch.vy) > 0.25 ? Touch.vy : 0; }
   if (P.car) {
     const c = P.car;
+    if (Touch.wheel !== null || Math.abs(Touch.wAng) > 0.02) ix = Touch.steer();
     c.ctl.th = -iy; c.ctl.st = ix; c.ctl.hb = down('Space');
     if (hit('KeyH')) { Sfx.horn(); c.honk = 0.5; for (const p of G.peds) if (p.state === 'walk' && d2(p.x, p.y, c.x, c.y) < 150 * 150) { p.state = 'flee'; p.flee = 1.5; p.fx = p.x - c.x; p.fy = p.y - c.y; } }
     return;
@@ -355,6 +479,7 @@ function update(dt) {
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
   if (hit('KeyN')) Sfx.toggle();
 
+  Touch.update(dt);
   playerInput(dt);
   simWorld(dt);
   Police.update(dt);
