@@ -1,0 +1,49 @@
+name: Android APK
+
+on:
+  push:
+    paths:
+      - 'index.html'
+      - 'js/**'
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease -PversionCode=${{ github.run_number }}
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk SwinAuto.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwinAuto-apk
+          path: SwinAuto.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: "$winAuto APK #${{ github.run_number }}"
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          body: |
+            Скачай **SwinAuto.apk** ниже и установи на Android (разреши установку из неизвестных источников).
+          files: SwinAuto.apk

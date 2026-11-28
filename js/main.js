@@ -497,3 +497,12 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"`).catch(() => {});
+
+// Хуки для Android-обёртки (кнопка «Назад» и сворачивание приложения)
+window.androidBack = () => {
+  if (G.state === 'play') { G.state = 'pause'; return true; }
+  if (G.state === 'pause' || G.state === 'map' || G.state === 'win') { G.state = 'play'; return true; }
+  if (G.state === 'dialog') { G.dialog = null; G.state = 'play'; return true; }
+  return false;
+};
+window.androidPause = () => { if (G.state === 'play') G.state = 'pause'; Save.save(); };

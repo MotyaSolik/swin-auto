@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Свинья в очках и золотой шляпе — иконка $winAuto -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#F4A6B8" android:pathData="M30,46 L24,24 L46,36 Z" />
+    <path android:fillColor="#F4A6B8" android:pathData="M78,46 L84,24 L62,36 Z" />
+    <path android:fillColor="#F4A6B8" android:pathData="M54,30 a27,27 0 1,0 0.01,0 Z" />
+    <path android:fillColor="#E0849B" android:pathData="M54,58 m-13,0 a13,9 0 1,0 26,0 a13,9 0 1,0 -26,0 Z" />
+    <path android:fillColor="#7A2F45" android:pathData="M49,58 m-2.5,0 a2.5,4 0 1,0 5,0 a2.5,4 0 1,0 -5,0 Z" />
+    <path android:fillColor="#7A2F45" android:pathData="M59,58 m-2.5,0 a2.5,4 0 1,0 5,0 a2.5,4 0 1,0 -5,0 Z" />
+    <path android:fillColor="#111111" android:pathData="M34,43 h17 v8 h-17 Z M57,43 h17 v8 h-17 Z M51,44 h6 v3 h-6 Z" />
+    <path android:fillColor="#C9A227" android:pathData="M36,29 h36 v8 h-36 Z M42,17 h24 v13 h-24 Z" />
+</vector>

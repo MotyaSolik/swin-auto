@@ -60,3 +60,12 @@ js/hud.js        интерфейс, миникарта, диалоги
 js/audio.js      синтезированный звук
 js/main.js       игровой цикл, ввод, камера, экраны
 ```
+
+## Android (APK)
+
+В папке `android/` лежит Android-приложение: оно показывает игру во встроенном WebView на весь экран, в горизонтальной ориентации.
+
+- **Готовый APK** собирает GitHub Actions (`.github/workflows/android.yml`) после каждого пуша. Скачать его можно на вкладке **Releases** (файл `SwinAuto.apk`) или в артефактах запуска на вкладке **Actions**.
+- **Собрать самому** (нужен Android SDK): `cd android && ./gradlew assembleRelease`. APK появится в `android/app/build/outputs/apk/release/`.
+
+APK подписан отладочным ключом. Перед установкой разреши в телефоне «Установку из неизвестных источников».
