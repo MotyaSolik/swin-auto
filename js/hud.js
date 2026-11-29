@@ -143,6 +143,7 @@ const HUD = {
     const o = playerPos(), sc = 2.4 / T, mm = World.minimap, ms = mm.width / (World.N * T);
     g.save();
     g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fillStyle = '#2b78bd'; g.fill(); g.clip();
+    if (G.cam.rot) { g.translate(cx, cy); g.rotate(G.cam.rot); g.translate(-cx, -cy); }
     const hw = R / sc;
     const sx = (o.x - hw) * ms, sy = (o.y - hw) * ms, sw = 2 * hw * ms;
     // обрезка источника под границы карты
@@ -168,7 +169,7 @@ const HUD = {
     g.strokeStyle = '#111'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke();
     g.strokeStyle = '#ffb3c6'; g.lineWidth = 2; g.stroke();
     // игрок
-    g.save(); g.translate(cx, cy); g.rotate(P.car ? P.car.a : P.a);
+    g.save(); g.translate(cx, cy); g.rotate((P.car ? P.car.a : P.a) + G.cam.rot);
     g.fillStyle = '#fff'; g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -6); g.lineTo(-3, 0); g.lineTo(-6, 6); g.closePath(); g.fill();
     g.strokeStyle = '#000'; g.lineWidth = 1.5; g.stroke(); g.restore();
   },
@@ -176,7 +177,7 @@ const HUD = {
   drawEdgeArrow(g) {
     const tg = Missions.target();
     if (!tg || G.over) return;
-    const z = G.cam.z, sx = W / 2 + (tg.x - G.cam.x) * z, sy = H / 2 + (tg.y - G.cam.y) * z;
+    const sp = worldToScreen(tg.x, tg.y), sx = sp.x, sy = sp.y;
     const m = 50;
     if (sx > m && sx < W - m && sy > m && sy < H - m) return;
     const ang = Math.atan2(sy - H / 2, sx - W / 2);

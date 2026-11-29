@@ -215,10 +215,11 @@ function drawBubbles(g) {
   for (const b of G.bubbles) {
     const x = b.o ? b.o.x : b.x, y = (b.o ? b.o.y : b.y) - 26;
     const w = g.measureText(b.text).width + 12;
+    g.save(); g.translate(x, y + 26); if (G.cam.rot) g.rotate(-G.cam.rot); g.translate(-x, -y - 26);
     g.globalAlpha = Math.min(1, b.t * 2);
     g.fillStyle = '#fff'; rrect(g, x - w / 2, y - 14, w, 18, 6); g.fill();
     g.beginPath(); g.moveTo(x - 4, y + 4); g.lineTo(x + 4, y + 4); g.lineTo(x, y + 9); g.fill();
     g.fillStyle = '#222'; g.fillText(b.text, x, y);
-    g.globalAlpha = 1;
+    g.globalAlpha = 1; g.restore();
   }
 }

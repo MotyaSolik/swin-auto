@@ -75,8 +75,9 @@ const FX = {
           g.strokeStyle = `rgba(255,230,180,${0.8 * (1 - k)})`; g.lineWidth = 6 * (1 - k) + 1;
           g.beginPath(); g.arc(p.x, p.y, 20 + k * 150, 0, TAU); g.stroke(); break;
         case 'text':
+          g.save(); g.translate(p.x, p.y); if (G.cam.rot) g.rotate(-G.cam.rot);
           g.font = `bold 18px ${FONT}`; g.textAlign = 'center'; g.globalAlpha = 1 - k * k;
-          outlined(g, p.txt, p.x, p.y, p.color, '#000', 4); g.globalAlpha = 1; break;
+          outlined(g, p.txt, 0, 0, p.color, '#000', 4); g.globalAlpha = 1; g.restore(); break;
       }
     }
   },

@@ -58,6 +58,7 @@ const Touch = {
       { id: 'Escape', x: W - pad - sr, y: yy, r: sr, label: 'II' },
       { id: 'KeyM', x: W - pad - sr * 3.4, y: yy, r: sr, label: 'КАРТА' },
       { id: 'Enter', x: W - pad - sr * 5.8, y: yy, r: sr, label: 'OK' });
+    if (P.car) L.buttons.push({ id: 'KeyV', x: W - pad - sr * 8.2, y: yy, r: sr, label: 'КАМ' });
     return L;
   },
 
@@ -205,10 +206,16 @@ canvas.addEventListener('mousedown', () => { Sfx.init(); if (G.state === 'title'
 const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 0, walkT: 0 };
 const G = {
   state: 'title', time: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
-  cam: { x: 0, y: 0, z: 1, shake: 0 }, view: { x0: 0, y0: 0, x1: 0, y1: 0 },
+  cam: { x: 0, y: 0, z: 1, shake: 0, rot: 0 }, camMode: 'free', view: { x0: 0, y0: 0, x1: 0, y1: 0 },
   over: null, dialog: null, spawnT: 0, saveT: 0, won: false, stats: { missions: 0 },
 };
 const playerPos = () => P.car || P;
+// мировые координаты -> экранные (с учётом поворота камеры)
+function worldToScreen(x, y) {
+  const c = G.cam, dx = (x - c.x) * c.z, dy = (y - c.y) * c.z, cs = Math.cos(c.rot), sn = Math.sin(c.rot);
+  return { x: W / 2 + dx * cs - dy * sn, y: H / 2 + dx * sn + dy * cs };
+}
+try { if (localStorage.getItem('swinauto.cam') === 'locked') setTimeout(() => { G.camMode = 'locked'; }, 0); } catch (e) { /* без хранилища */ }
 
 function isOnScreen(x, y, m) {
   const v = G.view;
@@ -336,10 +343,22 @@ const Game = {
     Save.save();
   },
 
+  toggleCam() {
+    G.camMode = G.camMode === 'locked' ? 'free' : 'locked';
+    try { localStorage.setItem('swinauto.cam', G.camMode); } catch (e) { /* без хранилища */ }
+    HUD.toast(G.camMode === 'locked' ? '🎥 Камера: над машиной (поворачивается)' : '🎥 Камера: карта (север сверху)');
+    Sfx.click();
+  },
+
   updateView() {
-    const z = G.cam.z;
-    G.view.x0 = G.cam.x - W / 2 / z; G.view.x1 = G.cam.x + W / 2 / z;
-    G.view.y0 = G.cam.y - H / 2 / z; G.view.y1 = G.cam.y + H / 2 / z;
+    const z = G.cam.z, v = G.view;
+    if (G.cam.rot) {
+      const r = Math.hypot(W, H) / 2 / z;
+      v.x0 = G.cam.x - r; v.x1 = G.cam.x + r; v.y0 = G.cam.y - r; v.y1 = G.cam.y + r;
+    } else {
+      v.x0 = G.cam.x - W / 2 / z; v.x1 = G.cam.x + W / 2 / z;
+      v.y0 = G.cam.y - H / 2 / z; v.y1 = G.cam.y + H / 2 / z;
+    }
   },
 };
 
@@ -445,14 +464,26 @@ function updateCamera(dt) {
   } else {
     const o = playerPos(), vx = o.vx || 0, vy = o.vy || 0, sp = Math.hypot(vx, vy);
     const k = 1 - Math.exp(-dt * 4);
-    cam.x += (o.x + vx * 0.42 - cam.x) * k; cam.y += (o.y + vy * 0.42 - cam.y) * k;
+    const locked = G.camMode === 'locked' && P.car;
+    let tx = o.x + vx * 0.42, ty = o.y + vy * 0.42, trot = 0;
+    if (locked) {
+      // камера «прикручена» над машиной: капот всегда смотрит вверх, машина в нижней части экрана
+      const ahead = H * 0.22 / cam.z;
+      tx = o.x + Math.cos(o.a) * ahead + vx * 0.15; ty = o.y + Math.sin(o.a) * ahead + vy * 0.15;
+      trot = -Math.PI / 2 - o.a;
+    }
+    cam.x += (tx - cam.x) * k; cam.y += (ty - cam.y) * k;
+    cam.rot += angDiff(cam.rot, trot) * (1 - Math.exp(-dt * (locked ? 7 : 4)));
+    if (Math.abs(cam.rot) < 1e-4) cam.rot = 0;
     const tz = base * (P.car ? clamp(1 - sp / 1500, 0.66, 1) : 1.12);
     cam.z += (tz - cam.z) * (1 - Math.exp(-dt * 1.5));
   }
   cam.shake *= Math.exp(-dt * 6);
   const hw = W / 2 / cam.z, hh = H / 2 / cam.z, M = World.N * T;
-  cam.x = hw * 2 < M ? clamp(cam.x, hw, M - hw + 2 * T) : M / 2;
-  cam.y = hh * 2 < M ? clamp(cam.y, hh, M - hh) : M / 2;
+  if (!cam.rot) {
+    cam.x = hw * 2 < M ? clamp(cam.x, hw, M - hw + 2 * T) : M / 2;
+    cam.y = hh * 2 < M ? clamp(cam.y, hh, M - hh) : M / 2;
+  }
   Game.updateView();
 }
 
@@ -478,6 +509,7 @@ function update(dt) {
   if (hit('Escape', 'KeyP')) { G.state = 'pause'; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
   if (hit('KeyN')) Sfx.toggle();
+  if (hit('KeyV')) Game.toggleCam();
 
   Touch.update(dt);
   playerInput(dt);
@@ -502,7 +534,8 @@ function draw() {
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
   g.fillStyle = '#2b78bd'; g.fillRect(0, 0, W, H);
   const sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
-  g.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - (cam.x + sx) * z), DPR * (H / 2 - (cam.y + sy) * z));
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.translate(W / 2, H / 2); if (cam.rot) g.rotate(cam.rot); g.scale(z, z); g.translate(-(cam.x + sx), -(cam.y + sy));
 
   Render.drawGround(g);
   FX.drawSkids(g);
@@ -572,7 +605,7 @@ function drawTitle(g) {
   g.font = `${16 * s}px ${FONT}`;
   const lines = ['WASD / стрелки — ходить и рулить     Пробел — ручник     E — сесть / выйти из машины',
     'Enter — взять задание     Backspace — бросить задание     H — гудок     Shift — бег',
-    'M — карта     N — звук     Esc — пауза'];
+    'M — карта     V — камера     N — звук     Esc — пауза'];
   lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.78 + i * 26 * s, '#ddd', '#000', 4));
 }
 
@@ -582,7 +615,7 @@ function drawPause(g) {
   g.textAlign = 'center'; g.font = `40px ${FONT}`; outlined(g, 'ПАУЗА', W / 2, H * 0.42, '#fff', '#000', 6);
   g.font = `18px ${FONT}`;
   const lines = ['WASD / стрелки — ходить и рулить', 'Пробел — ручник (дрифт!)', 'E — угнать машину / выйти', 'Enter — взять задание у метки', 'Backspace — бросить задание',
-    'H — гудок · Shift — бег · M — карта · N — звук', '', 'Звёзды розыска гаснут, если копы тебя не видят.', '«Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.', '', 'Esc — продолжить'];
+    'H — гудок · Shift — бег · M — карта · V — камера · N — звук', '', 'Звёзды розыска гаснут, если копы тебя не видят.', '«Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.', '', 'Esc — продолжить'];
   lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.5 + i * 26, '#eee', '#000', 4));
   g.font = `16px ${FONT}`; outlined(g, `Выполнено заданий: ${G.stats.missions}   Сюжет: ${Math.min(Missions.storyIdx, STORY.length)}/${STORY.length}`, W / 2, H - 30, '#ffd54a', '#000', 4);
 }

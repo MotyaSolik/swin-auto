@@ -205,14 +205,15 @@ const Render = {
     g.beginPath(); g.arc(x, y, r - 2 - p * 5, 0, TAU); g.stroke();
     g.globalAlpha = 1;
     if (label) {
+      g.save(); g.translate(x, y); if (G.cam.rot) g.rotate(-G.cam.rot);
       g.font = `22px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-      outlined(g, label, x, y, color, '#000', 5); g.textBaseline = 'alphabetic';
+      outlined(g, label, 0, 0, color, '#000', 5); g.textBaseline = 'alphabetic'; g.restore();
     }
   },
 
   arrow(g, x, y, color) {
     const b = Math.sin(G.time * 5) * 6;
-    g.save(); g.translate(x, y - 58 + b);
+    g.save(); g.translate(x, y); if (G.cam.rot) g.rotate(-G.cam.rot); g.translate(0, -58 + b);
     g.fillStyle = 'rgba(0,0,0,0.4)'; g.beginPath(); g.moveTo(-14 + 3, -10 + 3); g.lineTo(14 + 3, -10 + 3); g.lineTo(3, 10 + 3); g.fill();
     g.fillStyle = color; g.beginPath(); g.moveTo(-14, -10); g.lineTo(14, -10); g.lineTo(0, 10); g.closePath(); g.fill();
     g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke();
