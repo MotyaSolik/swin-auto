@@ -1,6 +1,6 @@
 'use strict';
 // ---------- ППС: Патрульно-Поросячья Служба ----------
-const COPS_BY_STAR = [0, 2, 3, 5, 7, 9];
+const COPS_BY_STAR = [0, 1, 2, 3, 5, 7];
 
 const Police = {
   wanted: 0, calm: 0, flow: null, flowT: 0, bust: 0, spawnT: 0, seen: false, seenT: 0,

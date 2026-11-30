@@ -122,6 +122,8 @@ function resolveCarPair(a, b, h) {
   if (!carHitsWorld(b, bx, by, b.a)) { b.x = bx; b.y = by; }
   const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
   if (vn >= 0) return;
+  // скорости сближения до удара: кто в кого въехал
+  const aIn = a.vx * nx + a.vy * ny, bIn = -(b.vx * nx + b.vy * ny);
   const J = -1.3 * vn / s;
   a.vx -= J * nx * ia; a.vy -= J * ny * ia; b.vx += J * nx * ib; b.vy += J * ny * ib;
   const rax = h.px - a.x, ray = h.py - a.y, rbx = h.px - b.x, rby = h.py - b.y;
@@ -132,14 +134,18 @@ function resolveCarPair(a, b, h) {
   if (b.driver && b.driver !== 'player') b.knock = Math.max(b.knock, 0.5);
   if (imp > 70) {
     const dmg = (imp - 70) * 0.09;
-    damageCar(a, dmg * clamp(b.m.mass / a.m.mass, 0.4, 2.5));
-    damageCar(b, dmg * clamp(a.m.mass / b.m.mass, 0.4, 2.5));
+    // полиция бьёт машину игрока вполсилы — иначе погоня превращается в мясорубку
+    const soft = c => (c === P.car && (a.driver === 'police' || b.driver === 'police')) ? 0.45 : 1;
+    damageCar(a, dmg * clamp(b.m.mass / a.m.mass, 0.4, 2.5) * soft(a));
+    damageCar(b, dmg * clamp(a.m.mass / b.m.mass, 0.4, 2.5) * soft(b));
     FX.sparks(h.px, h.py, Math.min(12, imp / 30 | 0));
     if (a === P.car || b === P.car) {
       const o = a === P.car ? b : a;
       G.cam.shake = Math.max(G.cam.shake, imp / 45);
       Sfx.crash(imp / 450);
-      if (o.driver === 'police' && imp > 110) Police.crime(0.35, 1, 'Таран ППС!');
+      // звезда только если игрок сам въехал в патруль, а не патруль в него
+      const pIn = a === P.car ? aIn : bIn, oIn = a === P.car ? bIn : aIn;
+      if (o.driver === 'police' && Police.stars() === 0 && pIn > 140 && pIn > oIn * 1.5) Police.crime(0.6, 1, 'Таран ППС!');
       if (o.driver === 'gang' && o.ai && o.ai.mode !== 'chase') { o.ai.mode = 'chase'; say(o.x, o.y, pick(['Ах ты ж!', 'Кабаны не прощают!', 'Ну всё, хрюндель!'])); }
       if (o.driver === 'ai') { o.honk = 1.2; if (Math.random() < 0.4) say(o.x, o.y, pick(['Эй! Права купил?', 'Мой бампер!', 'Свинья за рулём!', 'Хрюкнутый!'])); }
     } else if (isOnScreen(h.px, h.py, 0)) Sfx.crash(imp / 1000);
@@ -324,6 +330,8 @@ function aiChase(c, dt) {
   const v = c.fwd();
   ctl.hb = Math.abs(ad) > 1.1 && v > 220;
   ctl.th = Math.abs(ad) > 1.5 && v > 150 ? -0.3 : 1;
+  // на 1–2 звёздах патруль едет медленнее — от него реально уйти
+  if (c.driver === 'police') { const cap = c.m.max * [1, 0.68, 0.78, 0.9, 1, 1][Police.stars()]; if (v > cap) ctl.th = 0; }
   if (!P.car && dd < 160) ctl.th = v > 70 ? -1 : 0.3; // пешего не давим, а вяжем
   if (ctl.th > 0 && Math.abs(v) < 25) {
     ai.stuck += dt;
