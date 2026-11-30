@@ -6,6 +6,7 @@ const PHONE_APPS = [
   { id: 'gps', name: 'GPS', icon: '🧭', color: '#ff9a3c' },
   { id: 'bank', name: 'Хрю-Банк', icon: '🐷', color: '#ff6fa8' },
   { id: 'online', name: 'Онлайн', icon: '🌐', color: '#2fa4ff' },
+  { id: 'ach', name: 'Достижения', icon: '🏆', color: '#e0a82e' },
   { id: 'settings', name: 'Настройки', icon: '⚙️', color: '#8a8296' },
 ];
 
@@ -83,7 +84,7 @@ const Phone = {
 
   places() {
     const L = [['bacon', 'Гараж Бекона'], ['paint', 'Хрю-Покраска (ближайшая)'], ['scrap', 'Хрюк-Утиль'], ['bank', 'Свинский Банк'],
-      ['taxi', 'Таксопарк'], ['pizza', 'Пиццерия'], ['race', 'Старт гонок'], ['arcade', 'Игротека'], ['hospital', 'Больница'], ['police', 'Участок ППС']];
+      ['taxi', 'Таксопарк'], ['pizza', 'Пиццерия'], ['race', 'Старт гонок'], ['arcade', 'Игротека'], ['home', 'Твой гараж'], ['hospital', 'Больница'], ['police', 'Участок ППС']];
     return L.map(([id, name]) => ({ id, name, p: id === 'paint' ? nearestPaint() : World.places[id] })).filter(x => x.p);
   },
 
@@ -127,11 +128,17 @@ const Phone = {
         if (!Net.room) { this.screen = 'online'; return this.items(); }
         const o = playerPos();
         const it = [{ label: `${Net.open ? '📋' : '🔒'} Комната ${Net.room}`, sub: `Игроков: ${Net.count()}/${NET_MAX} · ${Net.open ? 'открытая' : 'по коду'} · ${Net.connected ? 'на связи' : 'нет связи...'}`, act() {} }];
-        for (const id in Net.players) {
-          const pl = Net.players[id];
-          it.push({ label: pl.n, face: pl.color, sub: Math.round(dist(o.x, o.y, pl.rx, pl.ry) / 8) + ' м' + (pl.car ? ' · за рулём' : '') + ' · поставить метку',
-            act: () => { this.waypoint = { x: pl.rx, y: pl.ry, name: pl.n, net: id }; HUD.toast('🧭 Метка на ' + pl.n); this.close(); } });
-        }
+        // денежный топ: все игроки комнаты, включая меня, по убыванию денег
+        const rich = Net.richest();
+        const list = Object.keys(Net.players).map(id => ({ id, p: Net.players[id], m: Net.players[id].m || 0 }));
+        list.push({ id: 'me', m: Math.floor(P.money) });
+        list.sort((a, b) => b.m - a.m);
+        list.forEach((e, k) => {
+          const crown = e.id === rich ? '👑 ' : `${k + 1}. `;
+          if (e.id === 'me') it.push({ label: crown + Net.name + ' (ты)', face: '#ffb3c6', sub: fmtMoney(e.m), act() {} });
+          else it.push({ label: crown + e.p.n, face: e.p.color, sub: `${fmtMoney(e.m)} · ${Math.round(dist(o.x, o.y, e.p.rx, e.p.ry) / 8)} м${e.p.car ? ' · за рулём' : ''}`,
+            act: () => { this.target = e.id; this.screen = 'player'; this.sel = 0; } });
+        });
         it.push({ label: `💬 Чат${Net.chat.length ? ' (' + Net.chat.length + ')' : ''}`, sub: 'Сообщения и фразы', act: () => { this.screen = 'chat'; this.sel = 0; } });
         it.push({ label: '🐷 Ник: ' + Net.name, sub: 'Сменить', act: () => askNick() });
         it.push({ label: '🚪 Выйти из комнаты', act: () => { Net.leave(); HUD.toast('🌐 Ты вышел из комнаты'); this.screen = 'online'; this.sel = 0; } });
@@ -170,6 +177,19 @@ const Phone = {
         if (!it.length) it.push({ label: 'В комнате больше никого', act() {} });
         return it;
       }
+      case 'player': {
+        const pl = Net.players[this.target];
+        if (!pl) { this.screen = 'room'; return this.items(); }
+        return [
+          { label: '🧭 Метка на карте', sub: 'Поехать к ' + pl.n, act: () => { this.waypoint = { x: pl.rx, y: pl.ry, name: pl.n, net: this.target }; HUD.toast('🧭 Метка на ' + pl.n); this.close(); } },
+          { label: '✉️ Написать SMS', act: () => askSms(this.target) },
+          { label: '💸 Перевести деньги', sub: `У тебя ${fmtMoney(P.money)}`, act: () => askMoney(this.target) },
+        ];
+      }
+      case 'ach': return ACH.map(a => {
+        const got = G.ach && G.ach[a.id], v = Math.min(a.goal, G.stats[a.stat] || 0);
+        return { label: `${got ? '✅' : '🔒'} ${a.name} · ${fmtMoney(a.reward)}`, sub: (a.goal > 1 && !got ? `${fmtNum(v)}/${fmtNum(a.goal)} · ` : '') + a.desc, act() {} };
+      });
       case 'chat': {
         if (!Net.room) { this.screen = 'online'; return this.items(); }
         const it = [
@@ -207,6 +227,7 @@ const Phone = {
     else if (this.screen === 'call') this.hangup();
     else if (this.screen === 'keypad' || this.screen === 'lobby') { this.screen = 'online'; this.sel = 0; }
     else if (this.screen === 'smsread' || this.screen === 'smsTo') { this.screen = 'sms'; this.sel = 0; }
+    else if (this.screen === 'player') { this.screen = 'room'; this.sel = 0; }
     else if (this.screen === 'phrases') { this.screen = 'chat'; this.sel = 0; }
     else if (this.screen === 'chat') { this.screen = 'room'; this.sel = 0; }
     else { this.screen = 'home'; this.sel = 0; }
@@ -245,7 +266,7 @@ const Phone = {
     }
     if (hit('Escape', 'Backspace')) { this.back(); return; }
     if (hit('KeyT')) { this.close(); return; }
-    const cols = this.screen === 'home' ? 2 : this.screen === 'keypad' ? 3 : 1;
+    const cols = this.screen === 'home' || this.screen === 'keypad' ? 3 : 1;
     if (n) {
       if (hit('ArrowDown', 'KeyS')) this.sel = (this.sel + cols) % n;
       if (hit('ArrowUp', 'KeyW')) this.sel = (this.sel - cols + n) % n;
@@ -271,8 +292,8 @@ const Phone = {
     const L = { x, y, w, h, sx, sy, sw, sh, rects: [] };
     const top = sy + sh * 0.13;
     if (this.screen === 'home') {
-      const cw = sw / 2, ch = Math.min(cw * 0.95, (sh * 0.85) / 3);
-      PHONE_APPS.forEach((a, i) => L.rects.push({ i, x: sx + (i % 2) * cw, y: top + Math.floor(i / 2) * ch, w: cw, h: ch }));
+      const cols = 3, rows = Math.ceil(PHONE_APPS.length / cols), cw = sw / cols, ch = Math.min(cw * 1.1, (sh * 0.85) / rows);
+      PHONE_APPS.forEach((a, i) => L.rects.push({ i, x: sx + (i % cols) * cw, y: top + Math.floor(i / cols) * ch, w: cw, h: ch }));
     } else if (this.screen === 'keypad') {
       const kt = sy + sh * 0.32, cw = sw / 3, ch = (sy + sh - kt) / 4;
       for (let i = 0; i < 12; i++) L.rects.push({ i, x: sx + (i % 3) * cw + 3, y: kt + Math.floor(i / 3) * ch + 3, w: cw - 6, h: ch - 6 });
@@ -317,7 +338,7 @@ const Phone = {
     g.font = `${fs * 0.8}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, sx + 8, sy + fs);
     g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${'★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
-    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', smsread: 'SMS', smsTo: 'Кому написать', room: 'Комната', phrases: 'Фразы' }[this.screen];
+    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', smsread: 'SMS', smsTo: 'Кому написать', player: 'Игрок', room: 'Комната', phrases: 'Фразы' }[this.screen] || (this.screen === 'ach' ? `🏆 ${Ach.count()}/${ACH.length}` : '');
     g.textAlign = 'center'; g.font = `${fs * 1.15}px ${FONT}`; g.fillStyle = '#ffb3cf';
     g.fillText(title, sx + sw / 2, sy + sh * 0.1);
     if (L.back) { g.textAlign = 'left'; g.font = `${fs * 1.6}px ${FONT}`; g.fillStyle = '#ffd54a'; g.fillText('‹', sx + 8, sy + sh * 0.105); }
@@ -425,5 +446,18 @@ function askSms(toId) {
       HUD.toast('✉️ Отправлено: ' + pl.n);
       Phone.screen = 'sms'; Phone.sel = 0;
     },
+  });
+}
+
+function fmtNum(n) { return Math.floor(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+
+function askMoney(toId) {
+  const pl = Net.players[toId];
+  if (!pl) { HUD.toast('Игрок вышел из комнаты'); return; }
+  TextInput.ask({
+    title: `Сколько перевести ${pl.n}?`, max: 7, numeric: true, placeholder: 'Сумма в $',
+    hint: `У тебя ${fmtMoney(P.money)}`,
+    check: t => { const v = Number(t); return !/^\d+$/.test(t) || v < 1 ? 'Только целое число больше 0' : v > P.money ? `У тебя только ${fmtMoney(P.money)}` : null; },
+    done: t => { if (Net.sendMoney(toId, Number(t))) { Phone.screen = 'room'; Phone.sel = 0; } },
   });
 }

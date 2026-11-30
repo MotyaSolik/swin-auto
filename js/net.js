@@ -117,7 +117,7 @@ const Net = {
       n: this.name, x: Math.round(o.x), y: Math.round(o.y), a: +(o.a || 0).toFixed(2),
       vx: Math.round(o.vx || 0), vy: Math.round(o.vy || 0),
       car: c ? c.model : '', cc: c ? c.color : '', st: G.over ? G.over.type : (P.stun > 0 ? 'stun' : ''),
-      w: Police.stars(), t: firebase.database.ServerValue.TIMESTAMP,
+      w: Police.stars(), m: Math.floor(P.money), t: firebase.database.ServerValue.TIMESTAMP,
     };
   },
 
@@ -138,7 +138,8 @@ const Net = {
       p = this.players[id] = { id, rx: v.x, ry: v.y, ra: v.a || 0, ghost: null, color: this.colorOf(id), say: null, sayT: 0 };
       if (performance.now() > 1000 && Date.now() - this.joinedAt > 1500) HUD.toast(`🌐 ${v.n} в игре`);
     }
-    Object.assign(p, { n: v.n, x: v.x, y: v.y, a: v.a || 0, vx: v.vx || 0, vy: v.vy || 0, car: v.car || '', cc: v.cc, st: v.st || '', w: v.w || 0, recv: performance.now() });
+    Object.assign(p, { n: v.n, x: v.x, y: v.y, a: v.a || 0, vx: v.vx || 0, vy: v.vy || 0, car: v.car || '', cc: v.cc, st: v.st || '', w: v.w || 0, m: v.m || 0, recv: performance.now() });
+    Ach.set('online', 1);
   },
 
   onChat(m) {
@@ -164,6 +165,11 @@ const Net = {
 
   onEvent(e) {
     if (!e) return;
+    if (e.k === 'money') {
+      const v = Math.floor(clamp(Number(e.v) || 0, 0, 1e6));
+      if (v > 0) { P.money += v; Sfx.cash(); Phone.sms(e.n || 'Игрок', `Перевёл тебе ${fmtMoney(v)} 💸`, { fromId: e.from, color: this.colorOf(e.from || '') }); Save.save(); }
+      return;
+    }
     if (e.k === 'sms') { if (e.m) Phone.sms(e.n || 'Игрок', String(e.m).slice(0, 80), { fromId: e.from, color: this.colorOf(e.from || '') }); return; }
     if (G.state === 'title' || G.over) return;
     if (e.k === 'punch' && !P.car) {
@@ -256,7 +262,7 @@ const Net = {
       g.save(); g.translate(p.rx, p.ry); if (G.cam.rot) g.rotate(-G.cam.rot);
       const yy = p.ghost ? -34 : -24;
       g.font = `bold 13px ${FONT}`;
-      outlined(g, p.n + (p.w ? ' ' + '★'.repeat(p.w) : ''), 0, yy, p.color, '#000', 4);
+      outlined(g, (this.richest() === id ? '👑 ' : '') + p.n + (p.w ? ' ' + '★'.repeat(p.w) : ''), 0, yy, p.color, '#000', 4);
       if (p.say && p.sayT > 0) {
         g.font = `bold 12px ${FONT}`;
         const w = g.measureText(p.say).width + 12;
@@ -285,6 +291,24 @@ const Net = {
       this.lobbyErr = '';
     } catch (e) { this.lobbyErr = 'Нет связи с сервером'; }
     this.lobbyBusy = false;
+  },
+
+  // id самого богатого в комнате ('me' — это я)
+  richest() {
+    let best = 'me', bm = Math.floor(P.money);
+    for (const id in this.players) if ((this.players[id].m || 0) > bm) { bm = this.players[id].m; best = id; }
+    return best;
+  },
+
+  sendMoney(id, v) {
+    const p = this.players[id];
+    if (!p || v <= 0 || v > P.money) return false;
+    P.money -= v;
+    this.sendEvent(id, 'money', { v });
+    Ach.add('gifts'); Sfx.cash(); Save.save();
+    Phone.sms(p.n, `Ты перевёл ${fmtMoney(v)} 💸`, { mine: true, color: '#8a8296' });
+    HUD.toast(`💸 ${fmtMoney(v)} → ${p.n}`);
+    return true;
   },
 
   count() { return Object.keys(this.players).length + (this.room ? 1 : 0); },

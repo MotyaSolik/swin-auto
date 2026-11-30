@@ -29,7 +29,7 @@ const Save = {
       v: 2, time: Date.now(), money: Math.floor(P.money), story: Missions.storyIdx, won: G.won, stats: G.stats,
       x: Math.round(o.x), y: Math.round(o.y), a: +(o.a || 0).toFixed(3), hp: Math.round(P.hp),
       car: c ? { model: c.model, color: c.color, hp: Math.round(c.hp) } : null,
-      cam: G.camMode, msgs: Phone.msgs.slice(0, 15),
+      cam: G.camMode, msgs: Phone.msgs.slice(0, 15), garage: G.garage, ach: G.ach,
       district: DISTRICTS[World.districtAt(o.x / T, o.y / T)].name,
     };
   },
@@ -166,6 +166,7 @@ function pauseItems() {
     it.push({ label: '‹ Назад', act: () => { G.pauseMenu = 'main'; } });
     return it;
   }
+  if (G.pauseMenu === 'controls') return Controls.items();
   if (G.pauseMenu === 'load') {
     const it = SLOTS.map(s => ({ s, d: Save.read(s) })).filter(o => o.d)
       .map(o => ({ label: '📂 ' + slotName(o.s), sub: Save.describe(o.d), act: () => Game.start(o.d) }));
@@ -177,6 +178,7 @@ function pauseItems() {
     { label: '▶  Продолжить', hint: 'Esc', act: () => { G.state = 'play'; } },
     { label: '💾  Сохранить игру', act: () => { G.pauseMenu = 'save'; } },
     { label: '📂  Загрузить', act: () => { G.pauseMenu = 'load'; } },
+    { label: '🎮  Управление', act: () => { G.pauseMenu = 'controls'; } },
     { label: `🎥  Камера: ${G.camMode === 'locked' ? 'над машиной' : 'карта'}`, hint: 'V', act: () => Game.toggleCam() },
     { label: `${Sfx.on ? '🔊' : '🔇'}  Звук: ${Sfx.on ? 'вкл' : 'выкл'}`, hint: 'N', act: () => Sfx.toggle() },
     { label: Updater.label(), hint: 'U', accent: true, act: () => Game.checkUpdate() },
@@ -198,7 +200,7 @@ function updatePause() {
 function drawPause(g) {
   g.fillStyle = 'rgba(10,6,12,0.8)'; g.fillRect(0, 0, W, H);
   const s = clamp(H / 700, 0.6, 1.2), y0 = pauseMenuY();
-  const title = { main: 'ПАУЗА', save: 'СОХРАНИТЬ В СЛОТ', load: 'ЗАГРУЗИТЬ ИГРУ' }[G.pauseMenu];
+  const title = { main: 'ПАУЗА', save: 'СОХРАНИТЬ В СЛОТ', load: 'ЗАГРУЗИТЬ ИГРУ', controls: 'УПРАВЛЕНИЕ' }[G.pauseMenu];
   g.textAlign = 'center'; g.font = `${Math.round(30 * s + 6)}px ${FONT}`;
   outlined(g, title, W / 2, y0 - 14 * s, '#ff8fc0', '#000', 6);
   let y = Menu.draw(g, pauseItems(), y0) + 22 * s;

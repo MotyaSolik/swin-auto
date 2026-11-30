@@ -22,6 +22,7 @@ const Police = {
   },
 
   clearWanted() {
+    this.peak = 0;
     this.wanted = 0; this.calm = 0; this.bust = 0;
     for (const c of G.cars) {
       if (c.driver === 'police' && c.ai && c.ai.mode === 'chase') { c.siren = false; if (!attachToLane(c)) c.ai.lost = true; }
@@ -70,6 +71,7 @@ const Police = {
 
   update(dt) {
     const s = this.stars(), o = playerPos();
+    this.peak = Math.max(this.peak || 0, s);
     const chasers = [];
     for (const c of G.cars) {
       if (c.driver !== 'police' || c.state !== 'ok') continue;
@@ -108,7 +110,7 @@ const Police = {
         this.calm = 0;
         this.wanted = s - 1;
         HUD.starPulse = 0.8;
-        if (this.wanted < 1) { this.wanted = 0; this.clearWanted(); HUD.say('Оторвался! ППС потеряла след.', '#7CFF6B', 2.5); Sfx.jingle(true); }
+        if (this.wanted < 1) { if (this.peak >= 3) Ach.add('escapes'); this.wanted = 0; this.clearWanted(); HUD.say('Оторвался! ППС потеряла след.', '#7CFF6B', 2.5); Sfx.jingle(true); }
       }
     }
 

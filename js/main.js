@@ -35,12 +35,17 @@ const Touch = {
   WMAX: 2.0,  // максимальный поворот руля, рад
 
   layout() {
-    const r = Math.min(W, H), pad = Math.max(16, r * 0.04);
+    const r = Math.min(W, H) * Controls.k(), pad = Math.max(16, Math.min(W, H) * 0.04);
     const L = { buttons: [], wheel: null };
     const sc = clamp(Math.min(W / 1100, H / 700), 0.65, 1.3), sr = r * 0.055;
     if (P.car) {
       const R = r * 0.2;
-      L.wheel = { x: pad + R, y: H - pad - R, r: R };
+      if (Controls.mode === 'wheel') L.wheel = { x: pad + R, y: H - pad - R, r: R };
+      else {
+        const ar = r * 0.11;
+        L.buttons.push({ id: 'ArrowLeft', x: pad + ar, y: H - pad - ar, r: ar, label: '◀' },
+          { id: 'ArrowRight', x: pad + ar * 3.4, y: H - pad - ar, r: ar, label: '▶' });
+      }
       const gw = r * 0.15, gh = r * 0.3, bw = r * 0.19, bh = r * 0.2, cr = r * 0.075;
       const gas = { id: 'ArrowUp', pedal: true, rect: true, x: W - pad - gw, y: H - pad - gh, w: gw, h: gh, label: 'ГАЗ', col: '#4fd36a' };
       const brake = { id: 'ArrowDown', pedal: true, rect: true, x: gas.x - pad * 0.8 - bw, y: H - pad - bh, w: bw, h: bh, label: 'ТОРМОЗ', col: '#ff5a5a' };
@@ -62,7 +67,7 @@ const Touch = {
       { id: 'KeyM', x: W - pad - sr * 3.4, y: yy, r: sr, label: 'КАРТА' },
       { id: 'Enter', x: W - pad - sr * 5.8, y: yy, r: sr, label: 'OK' });
     if (P.car) L.buttons.push({ id: 'KeyV', x: W - pad - sr * 8.2, y: yy, r: sr, label: 'КАМ' });
-    L.buttons.push({ id: 'KeyT', x: W - pad - sr, y: yy + sr * 2.5, r: sr, label: '📱' });
+    L.buttons.push({ id: 'KeyT', x: W - pad - sr * (P.car ? 10.6 : 8.2), y: yy, r: sr, label: '📱' });
     return L;
   },
 
@@ -99,7 +104,7 @@ const Touch = {
     }
     if (G.state === 'win') { if (type === 'start') Pressed.Enter = true; return; }
     if (G.state === 'map') { if (type === 'start') Pressed.Escape = true; return; }
-    if (G.state === 'pause' || G.state === 'phone') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
+    if (G.state === 'pause' || G.state === 'phone' || G.state === 'garage') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
     const L = this.layout();
     for (const t of e.changedTouches) {
       const x = t.clientX, y = t.clientY, id = t.identifier;
@@ -139,7 +144,7 @@ const Touch = {
     if (this.wheel === null) this.wAng *= Math.exp(-dt * 9);
     if (!P.car) { this.wheel = null; this.wAng = 0; }
   },
-  steer() { return clamp(this.wAng / 1.4, -1, 1); },
+  steer() { return clamp(this.wAng / Controls.steerDiv(), -1, 1); },
 
   draw(g) {
     if (!this.on || G.state !== 'play') return;
@@ -224,7 +229,7 @@ canvas.addEventListener('mouseup', () => { if (G.state === 'minigame') HJ.held =
 canvas.addEventListener('mousedown', e => {
   Sfx.init();
   if (G.state === 'minigame') { HJ.pointer(e.clientX, e.clientY, true); return; }
-  if (G.state === 'title' || G.state === 'pause' || G.state === 'phone') G.click = { x: e.clientX, y: e.clientY };
+  if (G.state === 'title' || G.state === 'pause' || G.state === 'phone' || G.state === 'garage') G.click = { x: e.clientX, y: e.clientY };
 });
 
 // ---------- Состояние ----------
@@ -232,7 +237,7 @@ const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 
 const G = {
   state: 'title', time: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
   cam: { x: 0, y: 0, z: 1, shake: 0, rot: 0 }, camMode: 'free', view: { x0: 0, y0: 0, x1: 0, y1: 0 },
-  over: null, dialog: null, titleMenu: 'main', pauseMenu: 'main', spawnT: 0, saveT: 0, won: false, stats: { missions: 0 },
+  over: null, dialog: null, titleMenu: 'main', pauseMenu: 'main', garage: { owned: false, cars: [] }, ach: {}, spawnT: 0, saveT: 0, won: false, stats: { missions: 0 },
 };
 const playerPos = () => P.car || P;
 // мировые координаты -> экранные (с учётом поворота камеры)
@@ -270,6 +275,7 @@ const Game = {
     G.state = 'play'; G.over = null; G.dialog = null; G.titleMenu = 'main'; G.pauseMenu = 'main';
     P.money = d ? d.money || 0 : 0; Missions.storyIdx = d ? d.story || 0 : 0;
     G.won = d ? !!d.won : false; G.stats = (d && d.stats) || { missions: 0 };
+    G.garage = (d && d.garage) || { owned: false, cars: [] }; G.ach = (d && d.ach) || {};
     Missions.cur = null; Missions.nextDef = null; Police.clearWanted();
     Phone.msgs = (d && d.msgs) || []; Phone.unread = 0; Phone.waypoint = null;
     if (d && d.cam) G.camMode = d.cam;
@@ -317,10 +323,12 @@ const Game = {
       const ped = bailOut(c, false);
       if (ped) { ped.sayIt(pick(SAY_JACK)); if (was === 'police') ped.shirt = '#1d3d8f'; }
       const nearCop = G.cars.some(k => k !== c && k.driver === 'police' && d2(k.x, k.y, c.x, c.y) < 450 * 450);
+      Ach.add('jacks');
       if (was === 'police') Police.crime(1, 2, 'Угон машины ППС!');
       else if (nearCop) Police.crime(0.6, 1, 'Угон на глазах у ППС!');
       else Police.crime(0.3, 0);
     }
+    Ach.add('cars');
     c.driver = 'player'; c.parked = false; c.siren = false; c.ai = null; c.knock = 0;
     P.car = c; P.stun = 0;
     Sfx.door();
@@ -545,6 +553,7 @@ function update(dt) {
   if (G.state === 'win') { if (hit('Enter', 'NumpadEnter')) G.state = 'play'; return; }
   if (G.state === 'phone') { Phone.update(); Sfx.update(); return; }
   if (G.state === 'minigame') { HJ.update(dt); return; }
+  if (G.state === 'garage') { Garage.update(); return; }
 
   if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.pauseMenu = 'main'; G.click = null; if (['uptodate', 'browser', 'error'].includes(Updater.state)) Updater.state = 'idle'; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
@@ -561,6 +570,8 @@ function update(dt) {
   Missions.update(dt);
   Missions.services(dt);
   Phone.tick();
+  Ach.tick(dt);
+  if (hit('Enter', 'NumpadEnter') && !Missions.giverNear && !G.over && Garage.near()) { Garage.open(); return; }
   manageSpawns(dt);
   updateCamera(dt);
   Sfx.update();
@@ -590,7 +601,7 @@ function draw() {
     if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, gv.color, 46, gv.letter); }
     for (const sv of SERVICES) {
       const p = World.places[sv.id];
-      if (p && (sv.id.startsWith('paint') || sv.id === 'scrap') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
+      if (p && (sv.id.startsWith('paint') || sv.id === 'scrap' || sv.id === 'home') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
     }
     const tn = Missions.next();
     if (tn) Render.marker(g, tn.x, tn.y, '#7fd4ff', 44);
@@ -620,6 +631,7 @@ function draw() {
   if (G.state === 'dialog' && G.dialog) HUD.drawDialog(g, G.dialog);
   if (G.state === 'phone') Phone.draw(g);
   if (G.state === 'minigame') HJ.draw(g);
+  if (G.state === 'garage') Garage.draw(g);
   if (G.state === 'map') HUD.drawBigMap(g);
   if (G.state === 'pause') drawPause(g);
   if (G.state === 'win') drawWin(g);
@@ -750,6 +762,7 @@ if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"
 
 // Хуки для Android-обёртки (кнопка «Назад» и сворачивание приложения)
 window.androidBack = () => {
+  if (G.state === 'garage') { Garage.close(); return true; }
   if (G.state === 'minigame') { HJ.close(false); return true; }
   if (G.state === 'title') { if (G.titleMenu !== 'main') { G.titleMenu = 'main'; return true; } return false; }
   if (G.state === 'phone') { Phone.back(); return true; }

@@ -56,6 +56,7 @@ const TextInput = {
     this.el.querySelector('#ti-title').textContent = opts.title;
     this.inp.value = opts.value || '';
     this.inp.maxLength = opts.max || 80;
+    this.inp.inputMode = opts.numeric ? 'numeric' : 'text';
     this.inp.placeholder = opts.placeholder || '';
     const ex = this.el.querySelector('#ti-extra');
     ex.hidden = !opts.extra; if (opts.extra) ex.textContent = opts.extra.label;

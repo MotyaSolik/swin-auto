@@ -89,6 +89,7 @@ const HUD = {
     let prompt = null;
     if (!G.over) {
       if (Missions.giverNear) prompt = `${Touch.on ? "[OK]" : "[Enter]"} ${Missions.giverNear.name}`;
+      else if (Garage.near()) prompt = `${Touch.on ? '[OK]' : '[Enter]'} ${G.garage.owned ? 'Твой гараж' : 'Гараж продаётся — ' + fmtMoney(Garage.PRICE)}`;
       else if (!P.car) { const c = Game.nearestCar(); if (c) prompt = `${Touch.on ? "[СЕСТЬ]" : "[E]"} Сесть: ${c.m.name}${c.driver ? ' (угон!)' : ''}`; }
     }
     if (this.hintText) prompt = this.hintText;

@@ -205,7 +205,7 @@ function arcadeJob() {
     start(m) { m.data.done = false; m.data.quit = false; HJ.open(() => { m.data.done = true; }, () => { m.data.quit = true; }); },
     steps: [{ text: 'Пройди уровень в «Хрю-Прыг»', check: m => m.data.done }],
     failIf: m => (m.data.quit ? 'Ты вернул телефон, не пройдя уровень' : null),
-    done() { G.stats.arcade = (G.stats.arcade || 0) + 1; HUD.say('Хрюнька: «Ура! Ты лучший! Держи мои карманные.»', '#c792ff', 4); },
+    done() { Ach.add('arcade'); HUD.say('Хрюнька: «Ура! Ты лучший! Держи мои карманные.»', '#c792ff', 4); },
   };
 }
 
@@ -221,6 +221,7 @@ const SERVICES = [
   { id: 'paint1', name: 'Хрю-Покраска', color: '#4fc94f', letter: 'К' },
   { id: 'paint2', name: 'Хрю-Покраска', color: '#4fc94f', letter: 'К' },
   { id: 'scrap', name: 'Хрюк-Утиль', color: '#bdbdad', letter: '$' },
+  { id: 'home', name: 'Твой гараж', color: '#9ccc65', letter: 'Д' },
   { id: 'hospital', name: 'Больница', color: '#ff5252', letter: '+' },
   { id: 'police', name: 'Участок ППС', color: '#5b8cff', letter: '★' },
 ];
@@ -286,10 +287,13 @@ const Missions = {
     def.done && def.done(m);
     def.cleanup && def.cleanup(m);
     P.money += pay; G.stats.missions++;
+    if (def.side === 'taxi') Ach.add('taxi');
+    if (def.side === 'pizza') Ach.add('pizza');
+    if (def.side === 'race' || def.title === 'Грязные колёса') Ach.add('races');
     HUD.big(def.side ? 'ГОТОВО!' : 'МИССИЯ ВЫПОЛНЕНА!', pay ? '+' + fmtMoney(pay) : '', '#7CFF6B', 3);
     Sfx.jingle(true); Sfx.cash();
     if (!def.side) {
-      this.storyIdx++;
+      this.storyIdx++; Ach.set('story', this.storyIdx);
       if (this.storyIdx >= STORY.length) setTimeout(() => HUD.say(`Цель: заработай ${fmtMoney(GOAL_MONEY)} и стань Главным Боровом Свинополиса!`, '#ffd54a', 6), 4200);
       const tips = ['Есть новое дело. Позвони, когда будешь готов.', 'Пора проучить ППС. Звони — расскажу.', 'Племянник Шкварка ждёт гонку. Звякни мне.',
         'Кабаны снова наглеют. Есть работа.', 'Последнее дело, сынок. Большое. Звони.'];
@@ -351,7 +355,7 @@ const Missions = {
         if (c.state !== 'ok') { HUD.say('Горящие тачки не красим!', '#ff6b6b', 2); return; }
         const price = Police.stars() > 0 ? 250 : 100;
         if (P.money < price) { HUD.say(`Покраска стоит ${fmtMoney(price)}. Денег нет — иди работай!`, '#ff6b6b', 2.5); return; }
-        P.money -= price; c.color = pick(CAR_COLORS.filter(x => x !== c.color)); c.hp = c.m.hp;
+        P.money -= price; c.color = pick(CAR_COLORS.filter(x => x !== c.color)); c.hp = c.m.hp; Ach.add('paints');
         const had = Police.stars() > 0; Police.clearWanted();
         HUD.big('ХРЮ-ПОКРАСКА', had ? 'Копы тебя не узнают! −' + fmtMoney(price) : 'Как новенькая! −' + fmtMoney(price), '#4fc94f', 2.5);
         Sfx.cash(); Save.save(); return;
@@ -364,7 +368,7 @@ const Missions = {
       if (c.state !== 'ok') { HUD.say('Это уже не тачка, а угли.', '#ff6b6b', 2); return; }
       const v = Math.round(c.m.value * (0.3 + 0.7 * c.hp / c.m.hp) * (c.model === 'police' ? 1.5 : 1));
       Game.exitCar(true); removeCar(c);
-      P.money += v; Sfx.cash(); FX.cash(P.x, P.y);
+      P.money += v; Sfx.cash(); FX.cash(P.x, P.y); Ach.add('scraps');
       HUD.big('ХРЮК-УТИЛЬ', `Сдал «${c.m.name}»: +${fmtMoney(v)}`, '#bdbdad', 2.5);
       Save.save();
     }

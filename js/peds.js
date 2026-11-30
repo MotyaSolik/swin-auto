@@ -136,6 +136,7 @@ function knockPed(p, vx, vy, byCar) {
   if (isOnScreen(p.x, p.y, 0)) Sfx.oink();
   if (Math.random() < 0.6) p.sayIt(pick(SAY_HIT));
   if (byCar && byCar === P.car) {
+    Ach.add('peds');
     const nearCop = G.cars.some(k => k.driver === 'police' && d2(k.x, k.y, p.x, p.y) < 450 * 450);
     Police.crime(nearCop ? 0.9 : 0.45, 1, nearCop ? 'ППС всё видела!' : null);
     if (Math.random() < 0.45) {
@@ -178,6 +179,7 @@ function hitPed(p, dmg, vx, vy, byPlayer) {
   if (p.hp <= 0) {
     p.vx = vx * 1.4; p.vy = vy * 1.4; p.spin = rand(-10, 10);
     setKO(p); Sfx.oink();
+    if (byPlayer) Ach.add('kos');
     if (byPlayer) {
       const m = randi(10, 60); P.money += m; FX.cash(p.x, p.y); FX.text(p.x, p.y - 40, '+' + fmtMoney(m)); Sfx.cash();
       Police.crime(cop ? 1 : 0.4, cop ? 1 : 0, cop ? 'Драка на глазах у ППС!' : null);
