@@ -89,6 +89,7 @@ const HUD = {
     let prompt = null;
     if (!G.over) {
       if (Missions.giverNear) prompt = `${Touch.on ? "[OK]" : "[Enter]"} ${Missions.giverNear.name}`;
+      else if (Shop.near()) prompt = `${Touch.on ? '[OK]' : '[Enter]'} Оружейная «Хрю-Ствол»`;
       else if (Garage.near()) prompt = `${Touch.on ? '[OK]' : '[Enter]'} ${G.garage.owned ? 'Твой гараж' : 'Гараж продаётся — ' + fmtMoney(Garage.PRICE)}`;
       else if (!P.car) { const c = Game.nearestCar(); if (c) prompt = `${Touch.on ? "[СЕСТЬ]" : "[E]"} Сесть: ${c.m.name}${c.driver ? ' (угон!)' : ''}`; }
     }
@@ -135,6 +136,7 @@ const HUD = {
     g.fillStyle = 'rgba(0,0,0,0.5)'; rrect(g, x - 10, y - 14, 230, P.car ? 70 : 40, 12); g.fill();
     g.font = `16px ${FONT}`; g.textAlign = 'left';
     g.fillStyle = '#ff6b8a'; g.fillText('♥', x, y + 6);
+    if (!P.car && Weapons.cur() !== 'fist') { g.font = `14px ${FONT}`; g.fillStyle = '#fff'; g.fillText(Weapons.label(), x, y + 30); g.font = `16px ${FONT}`; }
     g.fillStyle = '#333'; g.fillRect(x + 22, y - 6, 150, 12);
     g.fillStyle = P.hp > 30 ? '#ff5c7a' : '#ff2020'; g.fillRect(x + 22, y - 6, 150 * P.hp / 100, 12);
     if (P.car) {

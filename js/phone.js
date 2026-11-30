@@ -91,7 +91,7 @@ const Phone = {
 
   places() {
     const L = [['bacon', 'Гараж Бекона'], ['paint', 'Хрю-Покраска (ближайшая)'], ['scrap', 'Хрюк-Утиль'], ['bank', 'Свинский Банк'],
-      ['taxi', 'Таксопарк'], ['pizza', 'Пиццерия'], ['race', 'Старт гонок'], ['arcade', 'Игротека'], ['home', 'Твой гараж'], ['lawyer', 'Адвокат Свинкин'], ['hospital', 'Больница'], ['police', 'Участок ППС']];
+      ['taxi', 'Таксопарк'], ['pizza', 'Пиццерия'], ['race', 'Старт гонок'], ['arcade', 'Игротека'], ['home', 'Твой гараж'], ['lawyer', 'Адвокат Свинкин'], ['gunshop', 'Хрю-Ствол'], ['hospital', 'Больница'], ['police', 'Участок ППС']];
     return L.map(([id, name]) => ({ id, name, p: id === 'paint' ? nearestPaint() : World.places[id] })).filter(x => x.p);
   },
 

@@ -29,7 +29,7 @@ const Save = {
       v: 2, time: Date.now(), money: Math.floor(P.money), story: Missions.storyIdx, won: G.won, stats: G.stats,
       x: Math.round(o.x), y: Math.round(o.y), a: +(o.a || 0).toFixed(3), hp: Math.round(P.hp),
       car: c ? { model: c.model, color: c.color, hp: Math.round(c.hp) } : null,
-      cam: G.camMode, msgs: Phone.msgs.slice(0, 15), garage: G.garage, ach: G.ach, dodo: G.dodo,
+      cam: G.camMode, msgs: Phone.msgs.slice(0, 15), garage: G.garage, ach: G.ach, dodo: G.dodo, weapons: G.weapons,
       district: DISTRICTS[World.districtAt(o.x / T, o.y / T)].name,
     };
   },

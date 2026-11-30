@@ -223,6 +223,7 @@ const SERVICES = [
   { id: 'scrap', name: 'Хрюк-Утиль', color: '#bdbdad', letter: '$' },
   { id: 'home', name: 'Твой гараж', color: '#9ccc65', letter: 'Д' },
   { id: 'lawyer', name: 'Адвокат Свинкин', color: '#5b8cff', letter: 'А' },
+  { id: 'gunshop', name: 'Оружейная «Хрю-Ствол»', color: '#e05545', letter: 'О' },
   { id: 'hospital', name: 'Больница', color: '#ff5252', letter: '+' },
   { id: 'police', name: 'Участок ППС', color: '#5b8cff', letter: '★' },
 ];

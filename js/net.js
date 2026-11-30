@@ -176,6 +176,11 @@ const Net = {
       P.hp -= 9; P.hurtT = 0; P.vx = e.vx || 0; P.vy = e.vy || 0; P.stun = 0.2;
       FX.text(P.x, P.y - 22, 'БАЦ!', '#ff8a8a'); Sfx.noise(0.07, 0.3, 700); G.cam.shake = Math.max(G.cam.shake, 3);
       if (P.hp <= 0) { P.hp = 0; Game.wasted(`Тебя вырубил ${e.n}`); }
+    } else if (e.k === 'shot' && !P.car) {
+      const dmg = clamp(Number(e.dmg) || 0, 0, 25);
+      P.hp -= dmg; P.hurtT = 0;
+      FX.text(P.x, P.y - 22, e.w === 'water' ? 'ПЛЮХ!' : 'ЧПОК!', e.w === 'water' ? '#7fd4ff' : '#ff8a8a');
+      if (P.hp <= 0) { P.hp = 0; Game.wasted(`Тебя подстрелил ${e.n}`); }
     } else if (e.k === 'run' && !P.car) {
       hurtPlayer(e.dmg || 20, e.vx || 0, e.vy || 0);
       HUD.say(`${e.n} тебя сбил!`, '#ff8a8a', 2);

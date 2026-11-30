@@ -58,7 +58,8 @@ const Touch = {
       L.buttons.push(
         { id: 'KeyE', x: W - pad - cr, y: H - pad - cr * 3.4, r: cr, label: 'СЕСТЬ' },
         { id: 'ShiftLeft', x: W - pad - cr * 3.6, y: H - pad - cr, r: cr, label: 'БЕГ' },
-        { id: 'KeyQ', x: W - pad - cr * 1.15, y: H - pad - cr * 1.15, r: cr * 1.15, label: 'УДАР' });
+        { id: 'KeyQ', x: W - pad - cr * 1.15, y: H - pad - cr * 1.15, r: cr * 1.15, label: Weapons.cur() === 'fist' ? 'УДАР' : 'ОГОНЬ' },
+        { id: 'KeyR', x: W - pad - cr * 3.6, y: H - pad - cr * 3.4, r: cr * 0.85, label: WEAPONS[Weapons.cur()].icon });
     }
     // маленькие кнопки под звёздами розыска
     const yy = sc * 105 + sr;
@@ -104,7 +105,7 @@ const Touch = {
     }
     if (G.state === 'win') { if (type === 'start') Pressed.Enter = true; return; }
     if (G.state === 'map') { if (type === 'start') Pressed.Escape = true; return; }
-    if (G.state === 'pause' || G.state === 'phone' || G.state === 'garage') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
+    if (G.state === 'pause' || G.state === 'phone' || G.state === 'garage' || G.state === 'shop') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
     const L = this.layout();
     for (const t of e.changedTouches) {
       const x = t.clientX, y = t.clientY, id = t.identifier;
@@ -229,7 +230,7 @@ canvas.addEventListener('mouseup', () => { if (G.state === 'minigame') HJ.held =
 canvas.addEventListener('mousedown', e => {
   Sfx.init();
   if (G.state === 'minigame') { HJ.pointer(e.clientX, e.clientY, true); return; }
-  if (G.state === 'title' || G.state === 'pause' || G.state === 'phone' || G.state === 'garage') G.click = { x: e.clientX, y: e.clientY };
+  if (G.state === 'title' || G.state === 'pause' || G.state === 'phone' || G.state === 'garage' || G.state === 'shop') G.click = { x: e.clientX, y: e.clientY };
 });
 
 // ---------- Состояние ----------
@@ -277,6 +278,7 @@ const Game = {
     G.won = d ? !!d.won : false; G.stats = (d && d.stats) || { missions: 0 };
     G.garage = (d && d.garage) || { owned: false, cars: [] }; G.ach = (d && d.ach) || {};
     G.dodo = (d && d.dodo) || { knows: false, chats: {} };
+    G.weapons = (d && d.weapons) || { owned: {}, silencer: false, cur: 'fist' }; Weapons.shots = [];
     Missions.cur = null; Missions.nextDef = null; Police.clearWanted();
     Phone.msgs = (d && d.msgs) || []; Phone.unread = 0; Phone.waypoint = null;
     if (d && d.cam) G.camMode = d.cam;
@@ -427,7 +429,12 @@ function playerInput(dt) {
   // пешком
   if (P.punchCd > 0) P.punchCd -= dt;
   if (P.punchT > 0) P.punchT -= dt;
-  if (hit('KeyQ', 'KeyJ')) playerPunch();
+  if (hit('KeyQ', 'KeyJ')) Weapons.attack();
+  if (down('KeyQ', 'KeyJ') && Weapons.cur() === 'water') Weapons.attack();   // водяной пистолет — зажал и брызгаешь
+  if (hit('KeyR')) Weapons.cycle();
+  if (hit('Digit1')) Weapons.select('fist');
+  if (hit('Digit2')) Weapons.select('sling');
+  if (hit('Digit3')) Weapons.select('water');
   if (P.stun > 0) {
     P.stun -= dt;
     moveBody(P, P.vx * dt, P.vy * dt, 7);
@@ -555,6 +562,7 @@ function update(dt) {
   if (G.state === 'phone') { Phone.update(); Sfx.update(); return; }
   if (G.state === 'minigame') { HJ.update(dt); return; }
   if (G.state === 'garage') { Garage.update(); return; }
+  if (G.state === 'shop') { Shop.update(); return; }
 
   if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.pauseMenu = 'main'; G.click = null; if (['uptodate', 'browser', 'error'].includes(Updater.state)) Updater.state = 'idle'; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
@@ -574,6 +582,8 @@ function update(dt) {
   Ach.tick(dt);
   Dodo.visit();
   if (hit('Enter', 'NumpadEnter') && !Missions.giverNear && !G.over && Garage.near()) { Garage.open(); return; }
+  if (hit('Enter', 'NumpadEnter') && !Missions.giverNear && !G.over && Shop.near()) { Shop.open(); return; }
+  Weapons.update(dt);
   manageSpawns(dt);
   updateCamera(dt);
   Sfx.update();
@@ -603,7 +613,7 @@ function draw() {
     if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, gv.color, 46, gv.letter); }
     for (const sv of SERVICES) {
       const p = World.places[sv.id];
-      if (p && (sv.id.startsWith('paint') || sv.id === 'scrap' || sv.id === 'home' || sv.id === 'lawyer') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
+      if (p && (sv.id.startsWith('paint') || sv.id === 'scrap' || sv.id === 'home' || sv.id === 'lawyer' || sv.id === 'gunshop') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
     }
     const tn = Missions.next();
     if (tn) Render.marker(g, tn.x, tn.y, '#7fd4ff', 44);
@@ -619,6 +629,7 @@ function draw() {
   for (const p of G.peds) if (p.state !== 'down' && isOnScreen(p.x, p.y, 30)) drawPed(g, p);
   if (G.state !== 'title' && !P.car) drawPlayerFoot(g);
   Net.draw(g);
+  Weapons.draw(g);
   FX.draw(g, true);
   Render.drawTrees(g);
   Render.drawBuildings(g);
@@ -634,6 +645,7 @@ function draw() {
   if (G.state === 'phone') Phone.draw(g);
   if (G.state === 'minigame') HJ.draw(g);
   if (G.state === 'garage') Garage.draw(g);
+  if (G.state === 'shop') Shop.draw(g);
   if (G.state === 'map') HUD.drawBigMap(g);
   if (G.state === 'pause') drawPause(g);
   if (G.state === 'win') drawWin(g);
@@ -765,6 +777,7 @@ if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"
 // Хуки для Android-обёртки (кнопка «Назад» и сворачивание приложения)
 window.androidBack = () => {
   if (G.state === 'garage') { Garage.close(); return true; }
+  if (G.state === 'shop') { Shop.close(); return true; }
   if (G.state === 'minigame') { HJ.close(false); return true; }
   if (G.state === 'title') { if (G.titleMenu !== 'main') { G.titleMenu = 'main'; return true; } return false; }
   if (G.state === 'phone') { Phone.back(); return true; }

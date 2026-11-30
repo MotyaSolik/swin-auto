@@ -170,27 +170,29 @@ function playerPunch() {
 }
 
 // Урон пешеходу кулаком (от игрока или от другой свинки)
-function hitPed(p, dmg, vx, vy, byPlayer) {
+// opts: { silent — без розыска (глушитель), water — водяной пистолет }
+function hitPed(p, dmg, vx, vy, byPlayer, opts = {}) {
   p.hp -= dmg; p.hpShow = 3; p.special = null;
-  FX.text(p.x, p.y - 22, pick(['БАЦ!', 'ХРЯСЬ!', 'БУМ!', 'ПЫЩ!']), '#ffe14d');
-  Sfx.noise(0.07, 0.35, 900); Sfx.tone(140, 0.1, 'square', 0.06, 70);
-  if (byPlayer) G.cam.shake = Math.max(G.cam.shake, 3);
-  const cop = byPlayer && nearCopTo(p.x, p.y);
+  if (opts.water) { FX.text(p.x, p.y - 22, pick(['ПЛЮХ!', 'БРЫЗЬ!', 'ХЛЮП!']), '#7fd4ff'); Sfx.noise(0.06, 0.12, 2000, 'highpass'); }
+  else { FX.text(p.x, p.y - 22, pick(['БАЦ!', 'ХРЯСЬ!', 'БУМ!', 'ПЫЩ!']), '#ffe14d'); Sfx.noise(0.07, 0.35, 900); Sfx.tone(140, 0.1, 'square', 0.06, 70); }
+  if (byPlayer && !opts.water) G.cam.shake = Math.max(G.cam.shake, 3);
+  const cop = byPlayer && !opts.silent && nearCopTo(p.x, p.y);
+  if (opts.silent) byPlayer = byPlayer && 'quiet';
   if (p.hp <= 0) {
     p.vx = vx * 1.4; p.vy = vy * 1.4; p.spin = rand(-10, 10);
     setKO(p); Sfx.oink();
     if (byPlayer) Ach.add('kos');
     if (byPlayer) {
       const m = randi(10, 60); P.money += m; FX.cash(p.x, p.y); FX.text(p.x, p.y - 40, '+' + fmtMoney(m)); Sfx.cash();
-      Police.crime(cop ? 1 : 0.4, cop ? 1 : 0, cop ? 'Драка на глазах у ППС!' : null);
+      if (byPlayer !== 'quiet') Police.crime(cop ? 1 : 0.4, cop ? 1 : 0, cop ? 'Драка на глазах у ППС!' : null);
     }
     return;
   }
   p.vx = vx; p.vy = vy; p.hitT = 0.25; p.state = 'walk';
   if (byPlayer) {
-    Police.crime(cop ? 0.6 : 0.12, cop ? 1 : 0, cop ? 'ППС видит драку!' : null);
-    if (p.angry > 0 || Math.random() < 0.35) { p.angry = 9; if (Math.random() < 0.7) p.sayIt(pick(SAY_ANGRY)); }
-    else { p.state = 'flee'; p.flee = 3; p.fx = vx; p.fy = vy; if (Math.random() < 0.7) p.sayIt(pick(SAY_PUNCHED)); }
+    if (byPlayer !== 'quiet') Police.crime(cop ? 0.6 : 0.12, cop ? 1 : 0, cop ? 'ППС видит драку!' : null);
+    if (p.angry > 0 || Math.random() < (opts.water ? 0.2 : 0.35)) { p.angry = 9; if (Math.random() < 0.7) p.sayIt(pick(opts.water ? ['Я мокрый!', 'Ну всё, хрюндель!', 'Мой пиджак!'] : SAY_ANGRY)); }
+    else { p.state = 'flee'; p.flee = 3; p.fx = vx; p.fy = vy; if (Math.random() < 0.7) p.sayIt(pick(opts.water ? ['Фу, мокро!', 'Я только высох!', 'Хрю-у!'] : SAY_PUNCHED)); }
   }
 }
 
@@ -313,7 +315,7 @@ function drawPed(g, p) {
 
 function drawPlayerFoot(g) {
   if (P.stun > 0) drawPig(g, P.x, P.y, P.a + G.time * 10, '#1b1b1b', '#ffb3c6', { down: true });
-  else drawPig(g, P.x, P.y, P.a, '#1b1b1b', '#ffb3c6', { walk: P.walkT, chain: true, shades: true, hat: '#c9a227', punch: P.punchT > 0 });
+  else { drawPig(g, P.x, P.y, P.a, '#1b1b1b', '#ffb3c6', { walk: P.walkT, chain: true, shades: true, hat: '#c9a227', punch: P.punchT > 0 && Weapons.cur() === 'fist' }); Weapons.drawHeld(g); }
 }
 
 function drawBubbles(g) {
