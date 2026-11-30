@@ -77,7 +77,7 @@ js/main.js       игровой цикл, ввод, камера, экраны
 
 | Секрет | Что это |
 |---|---|
-| `KEYSTORE_BASE64` | файл ключа `.keystore`, закодированный в base64 |
+| `KEYSTORE_BASE64`, `KEYSTORE_BASE64_2`, `KEYSTORE_BASE64_3` | файл ключа `.keystore` в base64, разбитый на три куска (так удобнее копировать с телефона) |
 | `KEYSTORE_PASSWORD` | пароль хранилища ключей |
 | `KEY_ALIAS` | имя ключа (`swinauto`) |
 | `KEY_PASSWORD` | пароль ключа |
