@@ -349,17 +349,7 @@ const Game = {
     Save.save();
   },
 
-  checkUpdate() {
-    const url = 'https://github.com/MotyaSolik/swin-auto/releases/latest';
-    Save.save();
-    if (window.Android && window.Android.openUrl) {
-      window.Android.openUrl(url);
-      G.updMsg = 'Открыл GitHub. Скачай SwinAuto.apk и установи поверх — прогресс сохранится.';
-    } else {
-      G.updMsg = 'Перезагружаю игру...';
-      setTimeout(() => location.reload(), 400);
-    }
-  },
+  checkUpdate() { Updater.press(); },
 
   toggleCam() {
     G.camMode = G.camMode === 'locked' ? 'free' : 'locked';
@@ -536,7 +526,7 @@ function update(dt) {
   if (G.state === 'map') { if (hit('KeyM', 'Escape', 'Tab')) G.state = 'play'; return; }
   if (G.state === 'win') { if (hit('Enter', 'NumpadEnter')) G.state = 'play'; return; }
 
-  if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.click = null; G.updMsg = null; return; }
+  if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.click = null; if (['uptodate', 'browser', 'error'].includes(Updater.state)) Updater.state = 'idle'; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
   if (hit('KeyN')) Sfx.toggle();
   if (hit('KeyV')) Game.toggleCam();
@@ -641,6 +631,74 @@ function drawTitle(g) {
   lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.78 + i * 26 * s, '#ddd', '#000', 4));
 }
 
+// ---------- Обновление из игры ----------
+const RELEASES_PAGE = 'https://github.com/MotyaSolik/swin-auto/releases/latest';
+const Updater = {
+  state: 'idle', info: null, pct: 0, err: '', manual: false,
+  native() { return !!(window.Android && window.Android.checkUpdate); },
+  check(manual) {
+    if (!this.native() || this.state === 'checking' || this.state === 'downloading') return;
+    this.manual = manual; this.state = 'checking';
+    try { window.Android.checkUpdate(); } catch (e) { this.fail(String(e)); }
+  },
+  fail(msg) { this.state = 'error'; this.err = msg || 'неизвестная ошибка'; },
+  press() {
+    Save.save();
+    if (!this.native()) {
+      if (window.Android && window.Android.openUrl) { window.Android.openUrl(RELEASES_PAGE); this.state = 'browser'; }
+      else { this.state = 'reload'; setTimeout(() => location.reload(), 400); }
+      return;
+    }
+    if (this.state === 'available') {
+      this.state = 'downloading'; this.pct = 0;
+      try { window.Android.downloadUpdate(this.info.url); } catch (e) { this.fail(String(e)); }
+    } else if (this.state === 'error') {
+      if (window.Android.openUrl) window.Android.openUrl(RELEASES_PAGE);
+      this.state = 'browser';
+    } else if (['idle', 'uptodate', 'browser', 'installing', 'permission'].includes(this.state)) {
+      if (this.state === 'installing' && this.info) { this.state = 'available'; return this.press(); }
+      this.check(true);
+    }
+  },
+  label() {
+    const v = this.info ? '1.0.' + this.info.latest : '';
+    switch (this.state) {
+      case 'checking': return '…  Проверяю обновления';
+      case 'available': return `⬇  Скачать версию ${v}`;
+      case 'downloading': return `…  Скачиваю ${this.pct}%`;
+      case 'installing': return '📦  Установить ещё раз';
+      case 'permission': return '🔓  Разреши установку';
+      case 'uptodate': return '✓  Последняя версия';
+      case 'error': return '⚠  Открыть GitHub';
+      default: return this.native() ? '⬇  Проверить обновления' : '⬇  Обновить игру';
+    }
+  },
+  message() {
+    switch (this.state) {
+      case 'available': return 'Вышла новая версия! Нажми, чтобы скачать. Прогресс сохранится.';
+      case 'downloading': return 'Не закрывай игру, пока идёт скачивание.';
+      case 'installing': return 'В окне Android нажми «Обновить». Игра перезапустится уже новой.';
+      case 'permission': return 'Включи «Разрешить установку из этого источника» для $winAuto и вернись в игру — установка продолжится.';
+      case 'uptodate': return 'У тебя самая свежая версия.';
+      case 'error': return 'Не получилось обновиться: ' + this.err + '. Нажми, чтобы скачать вручную с GitHub.';
+      case 'browser': return 'Открыл GitHub: скачай SwinAuto.apk и установи поверх.';
+      case 'reload': return 'Перезагружаю игру...';
+      default: return null;
+    }
+  },
+};
+window.onUpdateInfo = info => {
+  if (info.error) { if (Updater.manual) Updater.fail(info.error); else Updater.state = 'idle'; return; }
+  Updater.info = info;
+  if (info.latest > info.current && info.url) {
+    Updater.state = 'available';
+    if (!Updater.manual) HUD.say(`Вышло обновление 1.0.${info.latest}! Пауза → «Скачать версию».`, '#ffd54a', 6);
+  } else Updater.state = Updater.manual ? 'uptodate' : 'idle';
+};
+window.onUpdateProgress = p => { Updater.pct = p; };
+window.onUpdateState = (st, msg) => { if (st === 'error') Updater.fail(msg); else Updater.state = st; };
+setTimeout(() => Updater.check(false), 4000);
+
 function appVersion() {
   try { if (window.Android && window.Android.version) return 'Версия ' + window.Android.version(); } catch (e) { /* нет моста */ }
   return 'Веб-версия';
@@ -653,7 +711,7 @@ function pauseButtons() {
     { key: 'resume', label: '▶  Продолжить', hint: 'Esc' },
     { key: 'cam', label: `🎥  Камера: ${G.camMode === 'locked' ? 'над машиной' : 'карта'}`, hint: 'V' },
     { key: 'sound', label: `${Sfx.on ? '🔊' : '🔇'}  Звук: ${Sfx.on ? 'вкл' : 'выкл'}`, hint: 'N' },
-    { key: 'update', label: '⬇  Обновить игру', hint: 'U' },
+    { key: 'update', label: Updater.label(), hint: 'U' },
   ];
   return items.map((it, i) => Object.assign(it, { x, y: y0 + i * (bh + gap), w: bw, h: bh }));
 }
@@ -681,8 +739,9 @@ function drawPause(g) {
   const last = bs[bs.length - 1];
   let y = last.y + last.h + 26 * s;
   g.textAlign = 'center'; g.font = `${Math.round(15 * s + 3)}px ${FONT}`;
-  if (G.updMsg) {
-    for (const l of wrapText(g, G.updMsg, last.w)) { outlined(g, l, W / 2, y, '#ffd54a', '#000', 4); y += 22 * s + 4; }
+  const um = Updater.message();
+  if (um) {
+    for (const l of wrapText(g, um, last.w)) { outlined(g, l, W / 2, y, '#ffd54a', '#000', 4); y += 22 * s + 4; }
   }
   outlined(g, `${appVersion()} · Заданий: ${G.stats.missions} · Сюжет: ${Math.min(Missions.storyIdx, STORY.length)}/${STORY.length}`, W / 2, y, '#bbb', '#000', 4);
   y += 34 * s;

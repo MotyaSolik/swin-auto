@@ -3,6 +3,16 @@ package com.swinauto.game;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.provider.Settings;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import android.net.Uri;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -21,7 +31,10 @@ import android.webkit.WebViewClient;
 
 /** Обёртка: показывает веб-версию $winAuto из assets на весь экран. */
 public class MainActivity extends Activity {
+    private static final String RELEASES_API = "https://api.github.com/repos/MotyaSolik/swin-auto/releases/latest";
     private WebView web;
+    private boolean pendingInstall = false;
+    private volatile boolean downloading = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -80,9 +93,137 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        @SuppressWarnings("deprecation")
+        public int versionCode() {
+            try {
+                android.content.pm.PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+                return Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? (int) pi.getLongVersionCode() : pi.versionCode;
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            new Thread(MainActivity.this::doCheckUpdate).start();
+        }
+
+        @JavascriptInterface
+        public void downloadUpdate(String url) {
+            if (downloading || url == null || !url.startsWith("https://")) return;
+            downloading = true;
+            new Thread(() -> doDownload(url)).start();
+        }
+
+        @JavascriptInterface
         public void openUrl(String url) {
             if (url == null || !url.startsWith("https://")) return;
             runOnUiThread(() -> openExternal(url));
+        }
+    }
+
+    // ---------- Обновление из игры ----------
+    private void js(String code) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    private static String q(String s) { return JSONObject.quote(s == null ? "" : s); }
+
+    private void doCheckUpdate() {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(RELEASES_API).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            c.setRequestProperty("User-Agent", "SwinAuto-Android");
+            if (c.getResponseCode() != 200) throw new Exception("GitHub ответил " + c.getResponseCode());
+            InputStream in = c.getInputStream();
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) buf.write(b, 0, n);
+            JSONObject o = new JSONObject(buf.toString("UTF-8"));
+            String tag = o.optString("tag_name", "");
+            String digits = tag.replaceAll("\\D", "");
+            int latest = digits.isEmpty() ? 0 : Integer.parseInt(digits);
+            String url = "";
+            JSONArray assets = o.optJSONArray("assets");
+            if (assets != null) for (int i = 0; i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                if (a.optString("name").endsWith(".apk")) { url = a.optString("browser_download_url"); break; }
+            }
+            int current = new Bridge().versionCode();
+            js("window.onUpdateInfo && window.onUpdateInfo({current:" + current + ",latest:" + latest
+                    + ",url:" + q(url) + ",page:" + q(o.optString("html_url")) + "})");
+        } catch (Exception e) {
+            js("window.onUpdateInfo && window.onUpdateInfo({error:" + q(e.getMessage()) + "})");
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private void doDownload(String url) {
+        HttpURLConnection c = null;
+        File out = ApkProvider.updateFile(this);
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setInstanceFollowRedirects(true);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestProperty("User-Agent", "SwinAuto-Android");
+            int code = c.getResponseCode();
+            // GitHub отдаёт файл через редирект на другой хост — проходим его вручную при необходимости
+            for (int hop = 0; hop < 5 && code >= 300 && code < 400; hop++) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                c = (HttpURLConnection) new URL(new URL(url), loc).openConnection();
+                c.setRequestProperty("User-Agent", "SwinAuto-Android");
+                code = c.getResponseCode();
+            }
+            if (code != 200) throw new Exception("Скачивание: код " + code);
+            long total = c.getContentLengthLong();
+            try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(out)) {
+                byte[] b = new byte[16384];
+                long done = 0;
+                int n, lastPct = -1;
+                while ((n = in.read(b)) > 0) {
+                    os.write(b, 0, n);
+                    done += n;
+                    if (total > 0) {
+                        int pct = (int) (done * 100 / total);
+                        if (pct != lastPct) { lastPct = pct; js("window.onUpdateProgress && window.onUpdateProgress(" + pct + ")"); }
+                    }
+                }
+            }
+            runOnUiThread(this::installApk);
+        } catch (Exception e) {
+            js("window.onUpdateState && window.onUpdateState('error', " + q(e.getMessage()) + ")");
+        } finally {
+            downloading = false;
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private void installApk() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            pendingInstall = true;
+            js("window.onUpdateState && window.onUpdateState('permission')");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (Exception ignored) { /* нет экрана настроек */ }
+            return;
+        }
+        pendingInstall = false;
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(Uri.parse("content://" + ApkProvider.AUTHORITY + "/" + ApkProvider.FILE_NAME),
+                    "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            js("window.onUpdateState && window.onUpdateState('installing')");
+        } catch (Exception e) {
+            js("window.onUpdateState && window.onUpdateState('error', " + q(e.getMessage()) + ")");
         }
     }
 
@@ -134,6 +275,9 @@ public class MainActivity extends Activity {
         super.onResume();
         web.onResume();
         hideSystemBars();
+        if (pendingInstall && (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || getPackageManager().canRequestPackageInstalls())) {
+            installApk();
+        }
     }
 
     @Override
