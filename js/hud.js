@@ -44,6 +44,10 @@ const HUD = {
       const pulse = this.starPulse > 0 && on ? 1 + Math.sin(this.starPulse * 20) * 0.25 : 1;
       this.star(g, w - 32 - (4 - i) * 34, 80, 13 * pulse, on ? (flash ? '#8a7a2a' : '#ffd54a') : 'rgba(0,0,0,0.35)', on ? '#5a3d00' : 'rgba(255,255,255,0.35)');
     }
+    if (Phone.unread && !Touch.on) {
+      g.font = `17px ${FONT}`; g.textAlign = 'right';
+      outlined(g, `📱 ${Phone.unread} SMS · T`, w - 20, Police.bust > 0.05 ? 146 : 118, (G.time * 2 | 0) % 2 ? '#fff' : '#ffd54a', '#000', 4);
+    }
     if (Police.bust > 0.05) {
       g.font = `18px ${FONT}`; g.textAlign = 'right';
       outlined(g, 'ВЯЖУТ!', w - 20, 118, (G.time * 8 | 0) % 2 ? '#ff4040' : '#fff', '#000', 4);
@@ -163,7 +167,7 @@ const HUD = {
     for (const sv of SERVICES) { const p = World.places[sv.id]; if (p) blip(p.x, p.y, sv.color, sv.letter, false, 6); }
     if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p) blip(p.x, p.y, gv.color, gv.letter, gv.kind === 'story' && Missions.storyIdx < STORY.length); }
     for (const c of G.cars) if (c.siren) blip(c.x, c.y, (G.time * 6 | 0) % 2 ? '#ff3030' : '#3060ff', null, false, 4);
-    const tg = Missions.target();
+    const tg = navTarget();
     if (tg) blip(tg.x, tg.y, '#ffd54a', null, true, (G.time * 4 | 0) % 2 ? 7 : 5);
     g.restore();
     g.strokeStyle = '#111'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke();
@@ -175,7 +179,7 @@ const HUD = {
   },
 
   drawEdgeArrow(g) {
-    const tg = Missions.target();
+    const tg = navTarget();
     if (!tg || G.over) return;
     const sp = worldToScreen(tg.x, tg.y), sx = sp.x, sy = sp.y;
     const m = 50;
@@ -207,7 +211,7 @@ const HUD = {
     };
     for (const sv of SERVICES) { const p = World.places[sv.id]; if (p) pin(p.x, p.y, sv.color, sv.letter); }
     for (const gv of GIVERS) { const p = World.places[gv.id]; if (p) pin(p.x, p.y, gv.color, gv.letter, 11); }
-    const tg = Missions.target(); if (tg) pin(tg.x, tg.y, '#ffd54a', '!', 10);
+    const tg = navTarget(); if (tg) pin(tg.x, tg.y, '#ffd54a', '!', 10);
     const o = playerPos();
     g.save(); g.translate(mx + o.x * k, y0 + o.y * k); g.rotate(P.car ? P.car.a : P.a);
     g.fillStyle = '#fff'; g.beginPath(); g.moveTo(12, 0); g.lineTo(-8, -8); g.lineTo(-4, 0); g.lineTo(-8, 8); g.closePath(); g.fill(); g.strokeStyle = '#000'; g.stroke(); g.restore();

@@ -60,6 +60,7 @@ const Touch = {
       { id: 'KeyM', x: W - pad - sr * 3.4, y: yy, r: sr, label: 'КАРТА' },
       { id: 'Enter', x: W - pad - sr * 5.8, y: yy, r: sr, label: 'OK' });
     if (P.car) L.buttons.push({ id: 'KeyV', x: W - pad - sr * 8.2, y: yy, r: sr, label: 'КАМ' });
+    L.buttons.push({ id: 'KeyT', x: W - pad - sr, y: yy + sr * 2.5, r: sr, label: '📱' });
     return L;
   },
 
@@ -75,6 +76,15 @@ const Touch = {
   handle(e, type) {
     this.on = true; Sfx.init();
     e.preventDefault();
+    if (type === 'end') {   // отпускание пальца обрабатываем всегда, иначе кнопки «залипают» за меню
+      for (const t of e.changedTouches) {
+        const id = t.identifier, bid = this.btn[id];
+        if (bid) { delete this.btn[id]; this.release(bid); }
+        if (id === this.stick) { this.stick = null; this.vx = 0; this.vy = 0; }
+        if (id === this.wheel) this.wheel = null;
+      }
+      return;
+    }
     if (G.state === 'title') { Pressed.Enter = true; return; }
     if (G.state === 'dialog') {
       if (type === 'start') { const t = e.changedTouches[0]; if (t && t.clientY > H * 0.5 && t.clientX < W * 0.3) Pressed.Escape = true; else Pressed.Enter = true; }
@@ -82,7 +92,7 @@ const Touch = {
     }
     if (G.state === 'win') { if (type === 'start') Pressed.Enter = true; return; }
     if (G.state === 'map') { if (type === 'start') Pressed.Escape = true; return; }
-    if (G.state === 'pause') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
+    if (G.state === 'pause' || G.state === 'phone') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
     const L = this.layout();
     for (const t of e.changedTouches) {
       const x = t.clientX, y = t.clientY, id = t.identifier;
@@ -147,6 +157,7 @@ const Touch = {
         g.globalAlpha = 0.9; g.fillStyle = '#111';
         g.font = `${Math.round(b.r * (b.label.length > 3 ? 0.36 : 0.55))}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(b.label, b.x, b.y + 1); g.textBaseline = 'alphabetic';
+        if (b.id === 'KeyT' && Phone.unread) { g.globalAlpha = 1; g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(b.x + b.r * 0.7, b.y - b.r * 0.7, b.r * 0.35, 0, TAU); g.fill(); }
       }
     }
     g.restore();
@@ -205,7 +216,7 @@ canvas.addEventListener('touchcancel', e => Touch.handle(e, 'end'), { passive: f
 canvas.addEventListener('mousedown', e => {
   Sfx.init();
   if (G.state === 'title') Pressed.Enter = true;
-  else if (G.state === 'pause') G.click = { x: e.clientX, y: e.clientY };
+  else if (G.state === 'pause' || G.state === 'phone') G.click = { x: e.clientX, y: e.clientY };
 });
 
 // ---------- Состояние ----------
@@ -271,6 +282,9 @@ const Game = {
     HUD.big('$winAuto', 'Добро пожаловать в Свинополис!', '#ff8fc0', 3);
     if (Missions.storyIdx < STORY.length) HUD.say(`Дядя Бекон ждёт тебя у гаража — розовая метка «Б». Подойди и жми ${Touch.on ? 'OK' : 'Enter'}.`, '#ff8fc0', 7);
     else HUD.say(`Цель: заработай ${fmtMoney(GOAL_MONEY)}!`, '#ffd54a', 5);
+    setTimeout(() => Phone.sms('Дядя Бекон', Missions.storyIdx < STORY.length
+      ? 'Заходи в гараж, есть работа. Или просто позвони мне — T или кнопка 📱.'
+      : 'Скучаешь? Таксуй, вози пиццу, гоняй. Все номера у тебя в контактах.'), 2500);
     Save.save();
   },
 
@@ -525,11 +539,13 @@ function update(dt) {
   }
   if (G.state === 'map') { if (hit('KeyM', 'Escape', 'Tab')) G.state = 'play'; return; }
   if (G.state === 'win') { if (hit('Enter', 'NumpadEnter')) G.state = 'play'; return; }
+  if (G.state === 'phone') { Phone.update(); Sfx.update(); return; }
 
   if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.click = null; if (['uptodate', 'browser', 'error'].includes(Updater.state)) Updater.state = 'idle'; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
   if (hit('KeyN')) Sfx.toggle();
   if (hit('KeyV')) Game.toggleCam();
+  if (hit('KeyT')) { Phone.open(); return; }
 
   Touch.update(dt);
   playerInput(dt);
@@ -539,6 +555,7 @@ function update(dt) {
   Police.update(dt);
   Missions.update(dt);
   Missions.services(dt);
+  Phone.tick();
   manageSpawns(dt);
   updateCamera(dt);
   Sfx.update();
@@ -563,7 +580,7 @@ function draw() {
   FX.drawSkids(g);
 
   // наземные метки
-  const tg = G.state === 'play' ? Missions.target() : null;
+  const tg = G.state === 'play' || G.state === 'phone' ? navTarget() : null;
   if (G.state !== 'title') {
     if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, gv.color, 46, gv.letter); }
     for (const sv of SERVICES) {
@@ -592,6 +609,7 @@ function draw() {
   Touch.draw(g);
   if (G.over) drawOver(g);
   if (G.state === 'dialog' && G.dialog) HUD.drawDialog(g, G.dialog);
+  if (G.state === 'phone') Phone.draw(g);
   if (G.state === 'map') HUD.drawBigMap(g);
   if (G.state === 'pause') drawPause(g);
   if (G.state === 'win') drawWin(g);
@@ -627,7 +645,7 @@ function drawTitle(g) {
   g.font = `${16 * s}px ${FONT}`;
   const lines = ['WASD / стрелки — ходить и рулить     Пробел — ручник     E — сесть / выйти из машины',
     'Q — ударить     Enter — взять задание     Backspace — бросить задание     H — гудок     Shift — бег',
-    'M — карта     V — камера     N — звук     Esc — пауза'];
+    'M — карта     T — телефон     V — камера     N — звук     Esc — пауза'];
   lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.78 + i * 26 * s, '#ddd', '#000', 4));
 }
 
@@ -748,7 +766,7 @@ function drawPause(g) {
   if (!Touch.on && y < H - 120) {
     g.font = `15px ${FONT}`;
     const lines = ['WASD — ходить и рулить · Пробел — ручник · E — сесть/выйти · Q — удар',
-      'Enter — взять задание · Backspace — бросить · H — гудок · Shift — бег · M — карта',
+      'Enter — взять задание · Backspace — бросить · H — гудок · Shift — бег · M — карта · T — телефон',
       'Розыск гаснет, если копы тебя не видят. «Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.'];
     lines.forEach((l, i) => outlined(g, l, W / 2, y + i * 22, '#ddd', '#000', 4));
   }

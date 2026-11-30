@@ -269,6 +269,10 @@ const Missions = {
     if (!def.side) {
       this.storyIdx++;
       if (this.storyIdx >= STORY.length) setTimeout(() => HUD.say(`Цель: заработай ${fmtMoney(GOAL_MONEY)} и стань Главным Боровом Свинополиса!`, '#ffd54a', 6), 4200);
+      const tips = ['Есть новое дело. Позвони, когда будешь готов.', 'Пора проучить ППС. Звони — расскажу.', 'Племянник Шкварка ждёт гонку. Звякни мне.',
+        'Кабаны снова наглеют. Есть работа.', 'Последнее дело, сынок. Большое. Звони.'];
+      const tip = tips[this.storyIdx - 1];
+      if (tip) setTimeout(() => Phone.sms('Дядя Бекон', tip), 6000);
     }
     if (def.chain) { this.nextDef = def.chain(); this.nextT = 2.5; HUD.say('Следующий клиент через пару секунд... (Backspace — закончить смену)', '#ffd23f', 3); }
     Save.save();

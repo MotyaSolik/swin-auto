@@ -17,6 +17,7 @@ const Police = {
       HUD.starPulse = 1.2;
       if (msg) HUD.say(msg, '#ff6b6b', 2);
       if (before === 0) HUD.say(pick(['ППС выехала на вызов!', 'Хрюкополиция в пути!', 'Тебя ищут копы!']), '#6bb8ff', 2.5);
+      if (s >= 2 && !this.lawyerSms) { this.lawyerSms = true; setTimeout(() => Phone.sms('Адвокат Свинкин', 'Вижу, у вас проблемы с ППС. Звоните — сниму звезду за $500.'), 3000); }
     }
   },
 
