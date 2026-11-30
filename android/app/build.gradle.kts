@@ -22,25 +22,26 @@ android {
         versionName = "1.0." + versionCode
     }
 
-    // Постоянный ключ: новые версии ставятся поверх старых, сохранения не теряются
+    // Постоянный ключ подписи берётся из секретов GitHub (см. README).
+    // Без него (локальная сборка) APK подписывается отладочным ключом.
+    val keyFile = rootProject.file("swinauto.keystore")
+    val keyPass = System.getenv("KEYSTORE_PASSWORD")
+    val hasKey = keyFile.exists() && !keyPass.isNullOrEmpty()
     signingConfigs {
         create("swin") {
-            storeFile = rootProject.file("swinauto.keystore")
-            storePassword = "swinauto-hrju"
-            keyAlias = "swinauto"
-            keyPassword = "swinauto-hrju"
+            storeFile = keyFile
+            storePassword = keyPass
+            keyAlias = System.getenv("KEY_ALIAS") ?: "swinauto"
+            keyPassword = System.getenv("KEY_PASSWORD") ?: keyPass
         }
     }
 
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("webassets"))
 
     buildTypes {
-        debug {
-            signingConfig = signingConfigs.getByName("swin")
-        }
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("swin")
+            signingConfig = signingConfigs.getByName(if (hasKey) "swin" else "debug")
         }
     }
 
