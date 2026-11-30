@@ -31,6 +31,15 @@ const Net = {
     return true;
   },
 
+  NAME_RE: /^[A-Za-zА-Яа-яЁё0-9 _.\-]{2,16}$/,
+  nameError(t) { return this.NAME_RE.test(t) ? null : 'Буквы, цифры, пробел, - _ . (2–16 символов)'; },
+  setName(t) {
+    this.name = t;
+    try { localStorage.setItem('swinauto.nick', t); } catch (e) { /* без хранилища */ }
+    if (this.me) this.sendState(true);
+    HUD.toast('🐷 Ник: ' + t);
+  },
+
   rerollName() {
     this.name = pick(NET_NAMES) + '-' + randi(10, 99);
     try { localStorage.setItem('swinauto.nick', this.name); } catch (e) { /* без хранилища */ }

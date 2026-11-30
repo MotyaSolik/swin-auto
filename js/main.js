@@ -14,13 +14,15 @@ resize();
 // ---------- Ввод ----------
 const Keys = {}, Pressed = {};
 const BLOCK = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'Backspace'];
+const typing = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
 window.addEventListener('keydown', e => {
+  if (typing(e)) return;   // в поле ввода клавиши принадлежат тексту, а не игре
   if (!Keys[e.code]) Pressed[e.code] = true;
   Keys[e.code] = true;
   Sfx.init();
   if (BLOCK.includes(e.code)) e.preventDefault();
 });
-window.addEventListener('keyup', e => { Keys[e.code] = false; });
+window.addEventListener('keyup', e => { if (!typing(e)) Keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in Keys) Keys[k] = false; });
 const down = (...c) => c.some(k => Keys[k]);
 const hit = (...c) => c.some(k => Pressed[k]);
@@ -519,6 +521,7 @@ function update(dt) {
   G.time += dt;
   HUD.update(dt);
   if (G.state !== 'title') Net.update(dt);
+  if (TextInput.open) return;   // пока вводим текст, игра на паузе
   if (G.state === 'title') {
     updateTitle();
     if (G.state !== 'title') return;

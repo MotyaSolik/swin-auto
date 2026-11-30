@@ -102,7 +102,7 @@ const Phone = {
         Net.init();
         if (Net.state === 'joining') return [{ label: 'Подключаюсь...', sub: 'Секунду', act() {} }];
         const it = [
-          { label: '🐷 Ник: ' + Net.name, sub: 'Нажми, чтобы сменить', act: () => Net.rerollName() },
+          { label: '🐷 Ник: ' + Net.name, sub: 'Нажми, чтобы вписать свой', act: () => askNick() },
           { label: '📋 Список комнат', sub: 'Открытые комнаты других игроков', act: () => { this.screen = 'lobby'; this.sel = 0; Net.lobby = []; Net.fetchLobby(); } },
           { label: '➕ Открытая комната', sub: 'Видна всем в списке комнат', act: () => Net.join(null, true, true) },
           { label: '🔒 Закрытая комната', sub: 'Только для тех, кому дашь код', act: () => Net.join(null, true, false) },
@@ -129,7 +129,8 @@ const Phone = {
           it.push({ label: pl.n, face: pl.color, sub: Math.round(dist(o.x, o.y, pl.rx, pl.ry) / 8) + ' м' + (pl.car ? ' · за рулём' : '') + ' · поставить метку',
             act: () => { this.waypoint = { x: pl.rx, y: pl.ry, name: pl.n, net: id }; HUD.toast('🧭 Метка на ' + pl.n); this.close(); } });
         }
-        it.push({ label: '💬 Быстрые фразы', act: () => { this.screen = 'phrases'; this.sel = 0; } });
+        it.push({ label: `💬 Чат${Net.chat.length ? ' (' + Net.chat.length + ')' : ''}`, sub: 'Сообщения и фразы', act: () => { this.screen = 'chat'; this.sel = 0; } });
+        it.push({ label: '🐷 Ник: ' + Net.name, sub: 'Сменить', act: () => askNick() });
         it.push({ label: '🚪 Выйти из комнаты', act: () => { Net.leave(); HUD.toast('🌐 Ты вышел из комнаты'); this.screen = 'online'; this.sel = 0; } });
         return it;
       }
@@ -143,6 +144,16 @@ const Phone = {
         if (Net.state === 'error') it.unshift({ label: '⚠ ' + Net.err, color: '#7a3a3a', act: () => { Net.state = 'off'; } });
         if (!it.length) it.push({ label: Net.lobbyErr || (Net.lobbyBusy ? 'Загружаю...' : 'Открытых комнат нет'), sub: Net.lobbyErr ? '' : 'Создай свою — она появится здесь', act() {} });
         it.push({ label: '🔄 Обновить', act: () => Net.fetchLobby() });
+        return it;
+      }
+      case 'chat': {
+        if (!Net.room) { this.screen = 'online'; return this.items(); }
+        const it = [
+          { label: '⌨️ Написать сообщение', color: '#2f6fbf', act: () => askChat() },
+          { label: '💬 Быстрые фразы', act: () => { this.screen = 'phrases'; this.sel = 0; } },
+        ];
+        for (const m of Net.chat.slice().reverse()) it.push({ label: m.n, sub: m.m, face: Net.colorOf(m.id || ''), act() {} });
+        if (!Net.chat.length) it.push({ label: 'Сообщений пока нет', sub: 'Напиши первым!', act() {} });
         return it;
       }
       case 'phrases': return NET_PHRASES.map(t => ({ label: t, act: () => { Net.sendChat(t); this.screen = 'room'; this.close(); } }));
@@ -171,7 +182,8 @@ const Phone = {
     if (this.screen === 'home') this.close();
     else if (this.screen === 'call') this.hangup();
     else if (this.screen === 'keypad' || this.screen === 'lobby') { this.screen = 'online'; this.sel = 0; }
-    else if (this.screen === 'phrases') { this.screen = 'room'; this.sel = 0; }
+    else if (this.screen === 'phrases') { this.screen = 'chat'; this.sel = 0; }
+    else if (this.screen === 'chat') { this.screen = 'room'; this.sel = 0; }
     else { this.screen = 'home'; this.sel = 0; }
   },
 
@@ -277,7 +289,7 @@ const Phone = {
     g.font = `${fs * 0.8}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, sx + 8, sy + fs);
     g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${'★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
-    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', room: 'Комната', phrases: 'Фразы' }[this.screen];
+    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', room: 'Комната', phrases: 'Фразы' }[this.screen];
     g.textAlign = 'center'; g.font = `${fs * 1.15}px ${FONT}`; g.fillStyle = '#ffb3cf';
     g.fillText(title, sx + sw / 2, sy + sh * 0.1);
     if (L.back) { g.textAlign = 'left'; g.font = `${fs * 1.6}px ${FONT}`; g.fillStyle = '#ffd54a'; g.fillText('‹', sx + 8, sy + sh * 0.105); }
@@ -361,3 +373,19 @@ const Phone = {
 
 // цель для навигации: задание важнее метки GPS
 function navTarget() { return Missions.target() || Phone.waypoint; }
+
+function askNick() {
+  if (!Net.init()) return;
+  TextInput.ask({
+    title: 'Твой ник', value: Net.name, max: 16, min: 2,
+    check: t => Net.nameError(t), extra: { label: '🎲', fn: () => { Net.rerollName(); return Net.name; } },
+    done: t => Net.setName(t),
+  });
+}
+
+function askChat() {
+  TextInput.ask({
+    title: 'Сообщение в чат', max: 80, placeholder: 'Напиши что-нибудь...',
+    done: t => { Net.sendChat(t); Phone.close(); },
+  });
+}
