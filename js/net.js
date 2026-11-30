@@ -163,7 +163,9 @@ const Net = {
   },
 
   onEvent(e) {
-    if (!e || G.state === 'title' || G.over) return;
+    if (!e) return;
+    if (e.k === 'sms') { if (e.m) Phone.sms(e.n || 'Игрок', String(e.m).slice(0, 80), { fromId: e.from, color: this.colorOf(e.from || '') }); return; }
+    if (G.state === 'title' || G.over) return;
     if (e.k === 'punch' && !P.car) {
       P.hp -= 9; P.hurtT = 0; P.vx = e.vx || 0; P.vy = e.vy || 0; P.stun = 0.2;
       FX.text(P.x, P.y - 22, 'БАЦ!', '#ff8a8a'); Sfx.noise(0.07, 0.3, 700); G.cam.shake = Math.max(G.cam.shake, 3);

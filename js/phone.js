@@ -70,11 +70,14 @@ const Phone = {
   },
   close() { if (G.state === 'phone') G.state = 'play'; this.call = null; },
 
-  sms(from, text) {
-    this.msgs.unshift({ from, text, t: Date.now() });
+  // opts: { fromId, color, mine }
+  sms(from, text, opts = {}) {
+    this.msgs.unshift(Object.assign({ from, text, t: Date.now(), unread: !opts.mine }, opts));
     if (this.msgs.length > 30) this.msgs.pop();
+    if (opts.mine) return;
     this.unread++;
     HUD.toast(`📱 SMS от ${from}`);
+    if (opts.fromId) HUD.say(`✉️ ${from}: ${text}`, opts.color || '#4fc3ff', 4);
     Sfx.tone(1320, 0.08, 'sine', 0.06); Sfx.tone(1760, 0.12, 'sine', 0.06, null, 0.1);
   },
 
@@ -146,6 +149,27 @@ const Phone = {
         it.push({ label: '🔄 Обновить', act: () => Net.fetchLobby() });
         return it;
       }
+      case 'sms': {
+        const it = [];
+        if (Net.room && Object.keys(Net.players).length) it.push({ label: '✉️ Написать игроку', color: '#2f6fbf', act: () => { this.screen = 'smsTo'; this.sel = 0; } });
+        for (const m of this.msgs) it.push({
+          label: (m.unread ? '● ' : '') + (m.mine ? '→ ' + m.from : m.from), sub: m.text, face: m.color || (m.mine ? '#8a8296' : '#ffd54a'),
+          act: () => { this.reading = m; if (m.unread) { m.unread = false; this.unread = Math.max(0, this.unread - 1); } this.screen = 'smsread'; this.sel = 0; },
+        });
+        if (!this.msgs.length) it.push({ label: 'Сообщений нет', act() {} });
+        return it;
+      }
+      case 'smsread': {
+        const m = this.reading, it = [];
+        if (m && m.fromId && Net.players[m.fromId]) it.push({ label: '↩ Ответить', color: '#2f6fbf', act: () => askSms(m.fromId) });
+        it.push({ label: '‹ К сообщениям', color: '#3a3346', act: () => { this.screen = 'sms'; this.sel = 0; } });
+        return it;
+      }
+      case 'smsTo': {
+        const it = Object.keys(Net.players).map(id => ({ label: Net.players[id].n, face: Net.players[id].color, sub: 'Написать SMS', act: () => askSms(id) }));
+        if (!it.length) it.push({ label: 'В комнате больше никого', act() {} });
+        return it;
+      }
       case 'chat': {
         if (!Net.room) { this.screen = 'online'; return this.items(); }
         const it = [
@@ -166,7 +190,7 @@ const Phone = {
     Sfx.click();
     if (id === 'close') return this.close();
     if (id === 'settings') { this.close(); G.state = 'pause'; G.pauseMenu = 'main'; G.click = null; return; }
-    if (id === 'sms') this.unread = 0;
+    if (id === 'sms') this.unread = this.msgs.filter(m => m.unread).length;
     this.screen = id; this.sel = 0; this.scroll = 0;
   },
 
@@ -182,6 +206,7 @@ const Phone = {
     if (this.screen === 'home') this.close();
     else if (this.screen === 'call') this.hangup();
     else if (this.screen === 'keypad' || this.screen === 'lobby') { this.screen = 'online'; this.sel = 0; }
+    else if (this.screen === 'smsread' || this.screen === 'smsTo') { this.screen = 'sms'; this.sel = 0; }
     else if (this.screen === 'phrases') { this.screen = 'chat'; this.sel = 0; }
     else if (this.screen === 'chat') { this.screen = 'room'; this.sel = 0; }
     else { this.screen = 'home'; this.sel = 0; }
@@ -251,6 +276,9 @@ const Phone = {
     } else if (this.screen === 'keypad') {
       const kt = sy + sh * 0.32, cw = sw / 3, ch = (sy + sh - kt) / 4;
       for (let i = 0; i < 12; i++) L.rects.push({ i, x: sx + (i % 3) * cw + 3, y: kt + Math.floor(i / 3) * ch + 3, w: cw - 6, h: ch - 6 });
+    } else if (this.screen === 'smsread') {
+      const n = this.items().length, bh = sh * 0.11;
+      for (let i = 0; i < n; i++) L.rects.push({ i, x: sx + sw * 0.08, y: sy + sh - (n - i) * (bh + 6) - 4, w: sw * 0.84, h: bh });
     } else if (this.screen === 'call') {
       L.rects.push({ i: 0, x: sx + sw * 0.15, y: sy + sh - sh * 0.16, w: sw * 0.7, h: sh * 0.12 });
     } else {
@@ -289,7 +317,7 @@ const Phone = {
     g.font = `${fs * 0.8}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, sx + 8, sy + fs);
     g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${'★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
-    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', room: 'Комната', phrases: 'Фразы' }[this.screen];
+    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', smsread: 'SMS', smsTo: 'Кому написать', room: 'Комната', phrases: 'Фразы' }[this.screen];
     g.textAlign = 'center'; g.font = `${fs * 1.15}px ${FONT}`; g.fillStyle = '#ffb3cf';
     g.fillText(title, sx + sw / 2, sy + sh * 0.1);
     if (L.back) { g.textAlign = 'left'; g.font = `${fs * 1.6}px ${FONT}`; g.fillStyle = '#ffd54a'; g.fillText('‹', sx + 8, sy + sh * 0.105); }
@@ -309,20 +337,16 @@ const Phone = {
         g.font = `${fs * 0.78}px ${FONT}`; g.fillStyle = '#fff'; g.fillText(it.label, cx, cy + s / 2 + fs);
         if (it.badge) { g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(cx + s / 2 - 2, cy - s / 2 + 2, fs * 0.6, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = `${fs * 0.7}px ${FONT}`; g.fillText(it.badge, cx + s / 2 - 2, cy - s / 2 + 2 + fs * 0.25); }
       }
-    } else if (this.screen === 'sms') {
-      let yy = sy + sh * 0.16;
-      g.textAlign = 'left';
-      if (!this.msgs.length) { g.font = `${fs}px ${FONT}`; g.fillStyle = '#aaa'; g.fillText('Сообщений нет', sx + 10, yy + fs); }
-      for (const m of this.msgs) {
-        if (yy > sy + sh - fs * 2) break;
-        g.font = `${fs * 0.85}px ${FONT}`;
-        const lines = wrapText(g, m.text, sw - 28);
-        const bh = fs * 1.3 + lines.length * fs * 1.05 + 8;
-        g.fillStyle = 'rgba(255,255,255,0.1)'; rrect(g, sx + 6, yy, sw - 12, bh, 8); g.fill();
-        g.fillStyle = '#ffd54a'; g.fillText(m.from, sx + 14, yy + fs * 1.1);
-        g.fillStyle = '#eee'; lines.forEach((l, i) => g.fillText(l, sx + 14, yy + fs * 1.1 + (i + 1) * fs * 1.05));
-        yy += bh + 6;
-      }
+    } else if (this.screen === 'smsread' && this.reading) {
+      const m = this.reading, t = new Date(m.t || 0);
+      g.textAlign = 'left'; g.font = `${fs}px ${FONT}`; g.fillStyle = m.color || '#ffd54a';
+      g.fillText((m.mine ? 'Кому: ' : 'От: ') + m.from, sx + 12, sy + sh * 0.2);
+      g.font = `${fs * 0.7}px ${FONT}`; g.fillStyle = '#999';
+      g.fillText(t.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), sx + 12, sy + sh * 0.2 + fs);
+      g.font = `${fs * 0.95}px ${FONT}`; g.fillStyle = '#fff';
+      const lines = wrapText(g, m.text, sw - 24), bubbleH = lines.length * fs * 1.2 + 14;
+      g.fillStyle = m.mine ? 'rgba(80,140,255,0.35)' : 'rgba(255,255,255,0.12)'; rrect(g, sx + 8, sy + sh * 0.27, sw - 16, bubbleH, 10); g.fill();
+      g.fillStyle = '#fff'; lines.forEach((l, i) => g.fillText(l, sx + 16, sy + sh * 0.27 + 8 + fs + i * fs * 1.2));
     } else if (this.screen === 'bank') {
       g.textAlign = 'center';
       g.font = `${fs * 2}px ${FONT}`; g.fillStyle = '#9dff8a'; g.fillText(fmtMoney(P.money), sx + sw / 2, sy + sh * 0.3);
@@ -387,5 +411,19 @@ function askChat() {
   TextInput.ask({
     title: 'Сообщение в чат', max: 80, placeholder: 'Напиши что-нибудь...',
     done: t => { Net.sendChat(t); Phone.close(); },
+  });
+}
+
+function askSms(toId) {
+  const pl = Net.players[toId];
+  if (!pl) { HUD.toast('Игрок вышел из комнаты'); return; }
+  TextInput.ask({
+    title: 'SMS для ' + pl.n, max: 80, placeholder: 'Текст сообщения...',
+    done: t => {
+      Net.sendEvent(toId, 'sms', { m: t });
+      Phone.sms(pl.n, t, { mine: true, color: '#8a8296' });
+      HUD.toast('✉️ Отправлено: ' + pl.n);
+      Phone.screen = 'sms'; Phone.sel = 0;
+    },
   });
 }
