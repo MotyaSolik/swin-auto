@@ -592,7 +592,10 @@ function draw() {
       const p = World.places[sv.id];
       if (p && (sv.id.startsWith('paint') || sv.id === 'scrap') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
     }
+    const tn = Missions.next();
+    if (tn) Render.marker(g, tn.x, tn.y, '#7fd4ff', 44);
     if (tg && !(tg instanceof Car) && !(tg instanceof Ped)) Render.marker(g, tg.x, tg.y, '#ffd54a', 50);
+    if (tg && tn) Render.turnArrow(g, tg.x, tg.y, Math.atan2(tn.y - tg.y, tn.x - tg.x));
   }
 
   const v = G.view;

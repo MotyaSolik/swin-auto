@@ -15,29 +15,32 @@ function spawnMissionCar(model, color, minD = 1000, maxD = 1800) {
 
 function removeCar(c) { if (c) c.dead = true; }
 
+// Маршрут гонки по перекрёсткам: чаще прямо, без разворотов назад и без повторных перекрёстков.
 function raceRoute(sx, sy, n) {
-  const W = World;
+  const W = World, nI = W.vx.length, nJ = W.hy.length;
   let bi = 0, bj = 0, bd = 1e18;
-  for (let i = 0; i < W.vx.length; i++) for (let j = 0; j < W.hy.length; j++) {
+  for (let i = 0; i < nI; i++) for (let j = 0; j < nJ; j++) {
     const d = d2(W.nodeX(i), W.nodeY(j), sx, sy); if (d < bd) { bd = d; bi = i; bj = j; }
   }
-  const pts = []; let i = bi, j = bj, last = -1;
+  const can = (i, j, d) => d === 0 ? i < nI - 1 && W.segH[j][i] : d === 2 ? i > 0 && W.segH[j][i - 1] : d === 1 ? j < nJ - 1 : j > 0;
+  const mv = (i, j, d) => [i + (d === 0) - (d === 2), j + (d === 1) - (d === 3)];
+  const seen = new Set([bi + ',' + bj]), pts = [];
+  let i = bi, j = bj, dir = -1, straight = 0;
   for (let k = 0; k < n; k++) {
-    let moved = false;
-    for (let tries = 0; tries < 12 && !moved; tries++) {
-      const d = randi(0, 3);
-      if (d === (last + 2) % 4 && tries < 10) continue;
-      const steps = randi(1, 2);
-      let ni = i, nj = j, ok = true;
-      for (let s = 0; s < steps; s++) {
-        if (d === 0) { if (ni >= W.vx.length - 1 || !W.segH[nj][ni]) { ok = false; break; } ni++; }
-        if (d === 2) { if (ni <= 0 || !W.segH[nj][ni - 1]) { ok = false; break; } ni--; }
-        if (d === 1) { if (nj >= W.hy.length - 1) { ok = false; break; } nj++; }
-        if (d === 3) { if (nj <= 0) { ok = false; break; } nj--; }
-      }
-      if (!ok) continue;
-      i = ni; j = nj; last = d; moved = true;
+    let best = null;
+    for (let tries = 0; tries < 16 && !best; tries++) {
+      const opts = [0, 1, 2, 3].filter(d => d !== (dir + 2) % 4 && can(i, j, d));
+      if (!opts.length) break;
+      const w = opts.map(d => (d === dir && straight < 2 ? 3 : 1));
+      let r = Math.random() * w.reduce((a, b) => a + b, 0), d = opts[0];
+      for (let q = 0; q < opts.length; q++) { r -= w[q]; if (r <= 0) { d = opts[q]; break; } }
+      let [ni, nj] = mv(i, j, d);
+      if (randi(0, 1) && can(ni, nj, d)) [ni, nj] = mv(ni, nj, d);   // иногда отрезок в два квартала
+      if (!seen.has(ni + ',' + nj) || tries > 12) best = { ni, nj, d };
     }
+    if (!best) break;
+    straight = best.d === dir ? straight + 1 : 0;
+    dir = best.d; i = best.ni; j = best.nj; seen.add(i + ',' + j);
     pts.push({ x: W.nodeX(i), y: W.nodeY(j) });
   }
   return pts;
@@ -84,8 +87,8 @@ const STORY = [
     steps: [
       { text: () => P.car ? 'Езжай на старт гонки' : 'Угони машину и езжай на старт', target: () => PL('race'), check: () => inCarNear(PL('race'), 90) },
       { text: m => `Чекпоинт ${m.data.ci + 1} / ${m.data.cps.length}`, cp: true,
-        start(m) { let d = 0, px = PL('race').x, py = PL('race').y; for (const c of m.data.cps) { d += dist(px, py, c.x, c.y); px = c.x; py = c.y; } m.timeLeft = d / 330 + 12; HUD.big('СТАРТ!', 'Жми на газ!', '#3fc8ff', 1.5); Sfx.jingle(true); },
-        target: m => m.data.cps[m.data.ci], check: m => raceCheck(m) },
+        start(m) { let d = 0, px = PL('race').x, py = PL('race').y; for (const c of m.data.cps) { d += dist(px, py, c.x, c.y); px = c.x; py = c.y; } m.timeLeft = d / 250 + 20; HUD.big('СТАРТ!', 'Жёлтый — сейчас, голубой — следующий', '#3fc8ff', 2.2); Sfx.jingle(true); },
+        target: m => m.data.cps[m.data.ci], next: m => m.data.cps[m.data.ci + 1], check: m => raceCheck(m) },
     ],
   },
   {
@@ -122,7 +125,7 @@ function nearestPaint() {
 
 function raceCheck(m) {
   const cp = m.data.cps[m.data.ci];
-  if (P.car && near(cp, 85)) {
+  if (P.car && near(cp, 115)) {
     m.data.ci++; Sfx.click(); FX.text(cp.x, cp.y, 'ЧЕКПОИНТ!', '#3fc8ff');
     if (m.data.ci >= m.data.cps.length) return true;
   }
@@ -237,6 +240,10 @@ const Missions = {
   text() {
     const s = this.step(); if (!s) return null;
     return typeof s.text === 'function' ? s.text(this.cur) : s.text;
+  },
+  next() {   // следующая цель после текущей (для гонок)
+    const s = this.step(); if (!s || !s.next) return null;
+    return s.next(this.cur) || null;
   },
   target() {
     const s = this.step(); if (!s || !s.target) return null;

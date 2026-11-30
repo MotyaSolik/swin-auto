@@ -211,6 +211,17 @@ const Render = {
     }
   },
 
+  // стрелка на чекпоинте: куда ехать дальше
+  turnArrow(g, x, y, ang) {
+    g.save(); g.translate(x, y); g.rotate(ang);
+    const p = 0.6 + 0.4 * Math.sin(G.time * 6);
+    g.globalAlpha = 0.85;
+    g.fillStyle = '#7fd4ff'; g.strokeStyle = '#0b3a55'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(14 + p * 8, 0); g.lineTo(-6 + p * 8, -14); g.lineTo(-6 + p * 8, -6); g.lineTo(-22 + p * 8, -6);
+    g.lineTo(-22 + p * 8, 6); g.lineTo(-6 + p * 8, 6); g.lineTo(-6 + p * 8, 14); g.closePath(); g.fill(); g.stroke();
+    g.globalAlpha = 1; g.restore();
+  },
+
   arrow(g, x, y, color) {
     const b = Math.sin(G.time * 5) * 6;
     g.save(); g.translate(x, y); if (G.cam.rot) g.rotate(-G.cam.rot); g.translate(0, -58 + b);

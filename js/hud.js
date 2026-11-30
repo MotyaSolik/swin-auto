@@ -172,7 +172,14 @@ const HUD = {
     if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p) blip(p.x, p.y, gv.color, gv.letter, gv.kind === 'story' && Missions.storyIdx < STORY.length); }
     for (const id in Net.players) { const p = Net.players[id]; blip(p.rx, p.ry, p.color, (p.n || '?')[0], true, 6); }
     for (const c of G.cars) if (c.siren) blip(c.x, c.y, (G.time * 6 | 0) % 2 ? '#ff3030' : '#3060ff', null, false, 4);
-    const tg = navTarget();
+    const tg = navTarget(), tn = Missions.next();
+    if (tg && tn) {   // линия «текущий → следующий» чекпоинт
+      const toM = q => [cx + (q.x - o.x) * sc, cy + (q.y - o.y) * sc];
+      const [ax, ay] = toM(tg), [bx, by] = toM(tn);
+      g.strokeStyle = 'rgba(127,212,255,0.9)'; g.lineWidth = 2.5; g.setLineDash([5, 4]);
+      g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); g.setLineDash([]);
+      blip(tn.x, tn.y, '#7fd4ff', null, true, 5);
+    }
     if (tg) blip(tg.x, tg.y, '#ffd54a', null, true, (G.time * 4 | 0) % 2 ? 7 : 5);
     g.restore();
     g.strokeStyle = '#111'; g.lineWidth = 5; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke();
