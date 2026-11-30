@@ -26,12 +26,26 @@ jobs:
       - name: Restore signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::Нет секрета KEYSTORE_BASE64. Добавь секреты подписи (см. README, раздел Android)."
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > android/swinauto.keystore
+          # убираем пробелы, переносы строк и любые символы, которых нет в base64
+          CLEAN=$(printf '%s' "$KEYSTORE_BASE64" | tr -cd 'A-Za-z0-9+/=')
+          echo "Длина KEYSTORE_BASE64 после очистки: ${#CLEAN} символов (ожидается 3496)"
+          if ! printf '%s' "$CLEAN" | base64 -d > android/swinauto.keystore 2>/dev/null; then
+            echo "::error::KEYSTORE_BASE64 повреждён: длина ${#CLEAN}, ожидается 3496. Вставь строку заново целиком."
+            exit 1
+          fi
+          echo "SHA-256 ключа: $(sha256sum android/swinauto.keystore | cut -c1-12) (ожидается c78745e88350)"
+          if ! keytool -list -keystore android/swinauto.keystore -storepass "$KEYSTORE_PASSWORD" -alias "${KEY_ALIAS:-swinauto}" > /dev/null 2>&1; then
+            echo "::error::Ключ не открывается: проверь секреты KEYSTORE_PASSWORD и KEY_ALIAS (должно быть swinauto)."
+            exit 1
+          fi
+          echo "Ключ подписи в порядке."
 
       - name: Build APK
         working-directory: android
