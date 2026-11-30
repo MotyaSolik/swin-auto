@@ -3,6 +3,9 @@
 const SAY_HIT = ['Хрю!', 'Мой пятачок!', 'Напишу в Свинсовет!', 'Уииии!', 'Смотри куда прёшь!', 'Мама!', 'Моя причёска!', 'Я на больничный!', 'Ай, копытце!'];
 const SAY_JACK = ['Свинство!', 'Эй, это моё корыто!', 'Полиция! Угоняют!', 'Ну и хрюн с ней...', 'Я её только помыл!', 'Кредит не выплачен!'];
 const SAY_FLEE = ['А-а-а!', 'Псих за рулём!', 'Разбегайся!', 'Хрю-у-у!'];
+const SAY_PUNCHED = ['Ай!', 'За что?!', 'Мой пятачок!', 'Хрюк!', 'Полиция!', 'Больно же!'];
+const SAY_ANGRY = ['Ах ты ж!', 'Ну держись, хрюндель!', 'Щас получишь!', 'Ты чё, бессмертный?', 'Иди сюда!'];
+const SAY_KO = ['Хрр...', 'Мама, я в домике...', 'Зззз...', 'Пятачок... отвалился...'];
 const SHIRTS = ['#e74c3c', '#3498db', '#2ecc71', '#9b59b6', '#f1c40f', '#1abc9c', '#e67e22', '#ecf0f1', '#34495e', '#ff6fa8', '#8d6e63'];
 const SKINS = ['#f7a8b8', '#f4b6c2', '#eb9fb0', '#f9c0cb', '#e892a6', '#d8a090'];
 
@@ -20,6 +23,8 @@ class Ped {
     this.flee = 0; this.fx = 0; this.fy = 0; this.tx = x; this.ty = y; this.off = rand(-14, 14);
     this.hat = Math.random() < 0.25 ? pick(['#222', '#c0392b', '#2c3e50', '#f5f5f5', '#d4a017']) : null;
     this.special = null; this.dead = false;
+    this.hp = this.maxHp = randi(70, 110); this.hpShow = 0; this.ko = false;
+    this.angry = 0; this.atkCd = 0; this.hitT = 0; this.punchT = 0;
   }
   sayIt(text) { say(this.x, this.y, text, this); }
 }
@@ -75,9 +80,22 @@ function updatePed(p, dt) {
     const f = Math.exp(-dt * 3.5); p.vx *= f; p.vy *= f;
     p.a += p.spin * dt; p.spin *= f;
     p.downT -= dt;
-    if (p.downT <= 0) { p.state = 'flee'; p.flee = 2; p.fx = rand(-1, 1); p.fy = rand(-1, 1); }
+    if (p.downT <= 0) {
+      if (p.ko) { p.dead = true; return; }   // нокаутированный тихо уползает домой
+      p.state = 'flee'; p.flee = 2; p.fx = rand(-1, 1); p.fy = rand(-1, 1);
+    }
     return;
   }
+  if (p.hpShow > 0) p.hpShow -= dt;
+  if (p.atkCd > 0) p.atkCd -= dt;
+  if (p.punchT > 0) p.punchT -= dt;
+  if (p.hitT > 0) {   // отлетает после удара
+    p.hitT -= dt;
+    moveBody(p, p.vx * dt, p.vy * dt, 7);
+    const f = Math.exp(-dt * 8); p.vx *= f; p.vy *= f;
+    return;
+  }
+  if (p.angry > 0) { pedFight(p, dt); return; }
   if (p.special === 'wait') { p.a += Math.sin(p.t * 3) * dt; return; }
   // реакция на лихача
   if (P.car && p.state === 'walk') {
@@ -110,8 +128,11 @@ function updatePed(p, dt) {
 
 function knockPed(p, vx, vy, byCar) {
   if (p.state === 'down') { p.vx += vx * 0.3; p.vy += vy * 0.3; return; }
+  const dmg = clamp(Math.hypot(vx, vy) * 0.28, 20, 120);
+  p.hp -= dmg; p.hpShow = 3; p.angry = 0;
   p.state = 'down'; p.downT = rand(2.5, 4); p.vx = vx + rand(-40, 40); p.vy = vy + rand(-40, 40); p.spin = rand(-14, 14);
   p.special = null;
+  if (p.hp <= 0) setKO(p);
   if (isOnScreen(p.x, p.y, 0)) Sfx.oink();
   if (Math.random() < 0.6) p.sayIt(pick(SAY_HIT));
   if (byCar && byCar === P.car) {
@@ -123,9 +144,88 @@ function knockPed(p, vx, vy, byCar) {
   }
 }
 
+function setKO(p) {
+  p.hp = 0; p.ko = true; p.state = 'down'; p.downT = rand(9, 12); p.angry = 0;
+  if (Math.random() < 0.7) say(p.x, p.y, pick(SAY_KO), p);
+}
+
+function nearCopTo(x, y) { return G.cars.some(k => k.driver === 'police' && k.state === 'ok' && d2(k.x, k.y, x, y) < 450 * 450); }
+
+// Удар игрока кулаком
+function playerPunch() {
+  if (P.punchCd > 0 || P.stun > 0 || P.car || G.over) return;
+  P.punchCd = 0.38; P.punchT = 0.18;
+  const fx = Math.cos(P.a), fy = Math.sin(P.a);
+  let best = null, bd = 1e9;
+  for (const p of G.peds) {
+    if (p.state === 'down' || p.dead) continue;
+    const dx = p.x - P.x, dy = p.y - P.y, d = Math.hypot(dx, dy);
+    if (d > 38 || d < 0.01) continue;
+    if ((dx * fx + dy * fy) / d < 0.35) continue;   // только тех, кто впереди
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (!best) { Sfx.tone(260, 0.08, 'triangle', 0.04, 140); return; }
+  hitPed(best, randi(22, 34), fx * 230, fy * 230, true);
+}
+
+// Урон пешеходу кулаком (от игрока или от другой свинки)
+function hitPed(p, dmg, vx, vy, byPlayer) {
+  p.hp -= dmg; p.hpShow = 3; p.special = null;
+  FX.text(p.x, p.y - 22, pick(['БАЦ!', 'ХРЯСЬ!', 'БУМ!', 'ПЫЩ!']), '#ffe14d');
+  Sfx.noise(0.07, 0.35, 900); Sfx.tone(140, 0.1, 'square', 0.06, 70);
+  if (byPlayer) G.cam.shake = Math.max(G.cam.shake, 3);
+  const cop = byPlayer && nearCopTo(p.x, p.y);
+  if (p.hp <= 0) {
+    p.vx = vx * 1.4; p.vy = vy * 1.4; p.spin = rand(-10, 10);
+    setKO(p); Sfx.oink();
+    if (byPlayer) {
+      const m = randi(10, 60); P.money += m; FX.cash(p.x, p.y); FX.text(p.x, p.y - 40, '+' + fmtMoney(m)); Sfx.cash();
+      Police.crime(cop ? 1 : 0.4, cop ? 1 : 0, cop ? 'Драка на глазах у ППС!' : null);
+    }
+    return;
+  }
+  p.vx = vx; p.vy = vy; p.hitT = 0.25; p.state = 'walk';
+  if (byPlayer) {
+    Police.crime(cop ? 0.6 : 0.12, cop ? 1 : 0, cop ? 'ППС видит драку!' : null);
+    if (p.angry > 0 || Math.random() < 0.35) { p.angry = 9; if (Math.random() < 0.7) p.sayIt(pick(SAY_ANGRY)); }
+    else { p.state = 'flee'; p.flee = 3; p.fx = vx; p.fy = vy; if (Math.random() < 0.7) p.sayIt(pick(SAY_PUNCHED)); }
+  }
+}
+
+// Разозлённая свинка лезет в драку
+function pedFight(p, dt) {
+  p.angry -= dt;
+  if (P.car || G.over || G.state !== 'play') { p.angry = 0; p.state = 'flee'; p.flee = 2; p.fx = p.x - P.x; p.fy = p.y - P.y; return; }
+  const dx = P.x - p.x, dy = P.y - p.y, d = Math.hypot(dx, dy) || 1;
+  p.a = Math.atan2(dy, dx);
+  if (d > 600) { p.angry = 0; return; }
+  if (d > 24) moveBody(p, dx / d * 115 * dt, dy / d * 115 * dt, 7);
+  else if (p.atkCd <= 0) {
+    p.atkCd = rand(0.7, 1.1); p.punchT = 0.18;
+    if (P.stun <= 0) {
+      P.hp -= randi(5, 9); P.hurtT = 0;
+      P.vx = dx / d * 160; P.vy = dy / d * 160; P.stun = 0.15;
+      FX.text(P.x, P.y - 22, pick(['ТЫЦ!', 'БАЦ!']), '#ff8a8a'); Sfx.noise(0.07, 0.3, 700);
+      G.cam.shake = Math.max(G.cam.shake, 2.5);
+      if (P.hp <= 0) { P.hp = 0; Game.wasted('Тебя отпинали свинки'); }
+    }
+  }
+}
+
+function drawHpBar(g, p) {
+  if (p.hpShow <= 0 || p.ko) return;
+  g.save(); g.translate(p.x, p.y); if (G.cam.rot) g.rotate(-G.cam.rot);
+  g.globalAlpha = Math.min(1, p.hpShow * 2);
+  const w = 26, k = clamp(p.hp / p.maxHp, 0, 1);
+  g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(-w / 2 - 1, -24, w + 2, 6);
+  g.fillStyle = k > 0.5 ? '#5fd36a' : k > 0.25 ? '#ffb020' : '#ff4040'; g.fillRect(-w / 2, -23, w * k, 4);
+  if (p.angry > 0) { g.font = `bold 13px ${FONT}`; g.textAlign = 'center'; outlined(g, '💢', 0, -28, '#ff4040', '#000', 2); }
+  g.restore();
+}
+
 function hurtPlayer(dmg, vx, vy) {
   if (G.over) return;
-  P.hp -= dmg; P.stun = 1.1; P.vx = vx; P.vy = vy;
+  P.hp -= dmg; P.stun = 1.1; P.vx = vx; P.vy = vy; P.hurtT = 0;
   Sfx.oink();
   if (P.hp <= 0) { P.hp = 0; Game.wasted('Тебя переехали'); }
 }
@@ -167,7 +267,8 @@ function drawPig(g, x, y, a, shirt, skin, opts = {}) {
   g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(2, 3, 9, 10, 0, 0, TAU); g.fill();
   // руки/копытца
   g.fillStyle = skin;
-  g.beginPath(); g.arc(1 + bob, -9, 3, 0, TAU); g.fill();
+  if (opts.punch) { g.fillStyle = shade(skin, -0.05); g.fillRect(2, -8, 11, 4); g.fillStyle = skin; g.beginPath(); g.arc(14, -6, 3.6, 0, TAU); g.fill(); }
+  else { g.beginPath(); g.arc(1 + bob, -9, 3, 0, TAU); g.fill(); }
   g.beginPath(); g.arc(1 - bob, 9, 3, 0, TAU); g.fill();
   // плечи
   g.fillStyle = shirt; g.beginPath(); g.ellipse(-1, 0, 6, 9, 0, 0, TAU); g.fill();
@@ -188,7 +289,9 @@ function drawPig(g, x, y, a, shirt, skin, opts = {}) {
 
 function drawPed(g, p) {
   if (p.state === 'down') {
+    if (p.ko && p.downT < 1) g.globalAlpha = Math.max(0, p.downT);
     drawPig(g, p.x, p.y, p.a, p.shirt, p.skin, { down: true });
+    g.globalAlpha = 1;
     if (p.vx * p.vx + p.vy * p.vy < 400) {
       g.fillStyle = '#ffe14d';
       for (let k = 0; k < 3; k++) {
@@ -198,7 +301,8 @@ function drawPed(g, p) {
     }
     return;
   }
-  drawPig(g, p.x, p.y, p.a, p.shirt, p.skin, { walk: p.state !== 'idle' ? p.t * (p.state === 'flee' ? 1.8 : 1) : 0, hat: p.hat });
+  drawPig(g, p.x, p.y, p.a, p.shirt, p.skin, { walk: p.state !== 'idle' ? p.t * (p.state === 'flee' || p.angry > 0 ? 1.8 : 1) : 0, hat: p.hat, punch: p.punchT > 0 });
+  drawHpBar(g, p);
   if (p.special === 'wait') {
     const k = Math.sin(G.time * 8) > 0;
     g.font = `bold 14px ${FONT}`; g.textAlign = 'center'; outlined(g, k ? '✋' : 'Такси!', p.x, p.y - 18, '#ffd23f', '#000', 3);
@@ -207,7 +311,7 @@ function drawPed(g, p) {
 
 function drawPlayerFoot(g) {
   if (P.stun > 0) drawPig(g, P.x, P.y, P.a + G.time * 10, '#1b1b1b', '#ffb3c6', { down: true });
-  else drawPig(g, P.x, P.y, P.a, '#1b1b1b', '#ffb3c6', { walk: P.walkT, chain: true, shades: true, hat: '#c9a227' });
+  else drawPig(g, P.x, P.y, P.a, '#1b1b1b', '#ffb3c6', { walk: P.walkT, chain: true, shades: true, hat: '#c9a227', punch: P.punchT > 0 });
 }
 
 function drawBubbles(g) {

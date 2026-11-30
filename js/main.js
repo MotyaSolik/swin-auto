@@ -50,7 +50,8 @@ const Touch = {
       const cr = r * 0.085;
       L.buttons.push(
         { id: 'KeyE', x: W - pad - cr, y: H - pad - cr * 3.4, r: cr, label: 'СЕСТЬ' },
-        { id: 'ShiftLeft', x: W - pad - cr * 3.4, y: H - pad - cr, r: cr, label: 'БЕГ' });
+        { id: 'ShiftLeft', x: W - pad - cr * 3.6, y: H - pad - cr, r: cr, label: 'БЕГ' },
+        { id: 'KeyQ', x: W - pad - cr * 1.15, y: H - pad - cr * 1.15, r: cr * 1.15, label: 'УДАР' });
     }
     // маленькие кнопки под звёздами розыска
     const yy = sc * 105 + sr;
@@ -203,7 +204,7 @@ canvas.addEventListener('touchcancel', e => Touch.handle(e, 'end'), { passive: f
 canvas.addEventListener('mousedown', () => { Sfx.init(); if (G.state === 'title') Pressed.Enter = true; });
 
 // ---------- Состояние ----------
-const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 0, walkT: 0 };
+const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 0, walkT: 0, punchCd: 0, punchT: 0, hurtT: 0 };
 const G = {
   state: 'title', time: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
   cam: { x: 0, y: 0, z: 1, shake: 0, rot: 0 }, camMode: 'free', view: { x0: 0, y0: 0, x1: 0, y1: 0 },
@@ -383,6 +384,9 @@ function playerInput(dt) {
     return;
   }
   // пешком
+  if (P.punchCd > 0) P.punchCd -= dt;
+  if (P.punchT > 0) P.punchT -= dt;
+  if (hit('KeyQ', 'KeyJ')) playerPunch();
   if (P.stun > 0) {
     P.stun -= dt;
     moveBody(P, P.vx * dt, P.vy * dt, 7);
@@ -513,6 +517,8 @@ function update(dt) {
 
   Touch.update(dt);
   playerInput(dt);
+  P.hurtT += dt;
+  if (P.hurtT > 5 && P.hp < 100 && !G.over) P.hp = Math.min(100, P.hp + dt * 2);
   simWorld(dt);
   Police.update(dt);
   Missions.update(dt);
@@ -604,7 +610,7 @@ function drawTitle(g) {
   if (Save.data) { g.font = `${21 * s}px ${FONT}`; outlined(g, `C — продолжить (${fmtMoney(Save.data.money || 0)}, миссия ${Math.min((Save.data.story || 0) + 1, STORY.length)}/${STORY.length})`, W / 2, H * 0.6 + 40 * s, '#9dff8a', '#000', 5); }
   g.font = `${16 * s}px ${FONT}`;
   const lines = ['WASD / стрелки — ходить и рулить     Пробел — ручник     E — сесть / выйти из машины',
-    'Enter — взять задание     Backspace — бросить задание     H — гудок     Shift — бег',
+    'Q — ударить     Enter — взять задание     Backspace — бросить задание     H — гудок     Shift — бег',
     'M — карта     V — камера     N — звук     Esc — пауза'];
   lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.78 + i * 26 * s, '#ddd', '#000', 4));
 }
@@ -614,7 +620,7 @@ function drawPause(g) {
   logo(g, W / 2, H * 0.25, 70);
   g.textAlign = 'center'; g.font = `40px ${FONT}`; outlined(g, 'ПАУЗА', W / 2, H * 0.42, '#fff', '#000', 6);
   g.font = `18px ${FONT}`;
-  const lines = ['WASD / стрелки — ходить и рулить', 'Пробел — ручник (дрифт!)', 'E — угнать машину / выйти', 'Enter — взять задание у метки', 'Backspace — бросить задание',
+  const lines = ['WASD / стрелки — ходить и рулить', 'Пробел — ручник (дрифт!)', 'E — угнать машину / выйти', 'Q — ударить (пешком)', 'Enter — взять задание у метки', 'Backspace — бросить задание',
     'H — гудок · Shift — бег · M — карта · V — камера · N — звук', '', 'Звёзды розыска гаснут, если копы тебя не видят.', '«Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.', '', 'Esc — продолжить'];
   lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.5 + i * 26, '#eee', '#000', 4));
   g.font = `16px ${FONT}`; outlined(g, `Выполнено заданий: ${G.stats.missions}   Сюжет: ${Math.min(Missions.storyIdx, STORY.length)}/${STORY.length}`, W / 2, H - 30, '#ffd54a', '#000', 4);
