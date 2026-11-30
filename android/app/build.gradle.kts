@@ -22,13 +22,25 @@ android {
         versionName = "1.0." + versionCode
     }
 
+    // Постоянный ключ: новые версии ставятся поверх старых, сохранения не теряются
+    signingConfigs {
+        create("swin") {
+            storeFile = rootProject.file("swinauto.keystore")
+            storePassword = "swinauto-hrju"
+            keyAlias = "swinauto"
+            keyPassword = "swinauto-hrju"
+        }
+    }
+
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("webassets"))
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("swin")
+        }
         release {
             isMinifyEnabled = false
-            // Подписываем отладочным ключом, чтобы APK сразу ставился на телефон
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("swin")
         }
     }
 

@@ -43,7 +43,8 @@ jobs:
           tag_name: apk-${{ github.run_number }}
           name: "$winAuto APK #${{ github.run_number }}"
           target_commitish: ${{ github.sha }}
-          prerelease: true
+          prerelease: false
+          make_latest: true
           body: |
-            Скачай **SwinAuto.apk** ниже и установи на Android (разреши установку из неизвестных источников).
+            Скачай **SwinAuto.apk** ниже и установи на Android. Начиная с этой версии обновления ставятся поверх старой, прогресс сохраняется.
           files: SwinAuto.apk

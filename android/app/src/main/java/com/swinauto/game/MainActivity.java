@@ -2,6 +2,10 @@ package com.swinauto.game;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -40,13 +44,46 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(false);
         s.setDisplayZoomControls(false);
 
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                if ("file".equals(u.getScheme())) return false;
+                openExternal(u.toString());   // внешние ссылки — в браузер
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "Android");
         web.setWebChromeClient(new WebChromeClient());
         setContentView(web);
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl("file:///android_asset/index.html");
         hideSystemBars();
+    }
+
+    private void openExternal(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) { /* нет браузера */ }
+    }
+
+    /** Мост для игры: версия приложения и открытие ссылок в браузере. */
+    private class Bridge {
+        @JavascriptInterface
+        public String version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "?";
+            }
+        }
+
+        @JavascriptInterface
+        public void openUrl(String url) {
+            if (url == null || !url.startsWith("https://")) return;
+            runOnUiThread(() -> openExternal(url));
+        }
     }
 
     @SuppressWarnings("deprecation")

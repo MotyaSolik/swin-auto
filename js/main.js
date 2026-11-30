@@ -81,7 +81,8 @@ const Touch = {
       return;
     }
     if (G.state === 'win') { if (type === 'start') Pressed.Enter = true; return; }
-    if (G.state === 'map' || G.state === 'pause') { if (type === 'start') Pressed.Escape = true; return; }
+    if (G.state === 'map') { if (type === 'start') Pressed.Escape = true; return; }
+    if (G.state === 'pause') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
     const L = this.layout();
     for (const t of e.changedTouches) {
       const x = t.clientX, y = t.clientY, id = t.identifier;
@@ -201,7 +202,11 @@ canvas.addEventListener('touchstart', e => Touch.handle(e, 'start'), { passive: 
 canvas.addEventListener('touchmove', e => Touch.handle(e, 'move'), { passive: false });
 canvas.addEventListener('touchend', e => Touch.handle(e, 'end'), { passive: false });
 canvas.addEventListener('touchcancel', e => Touch.handle(e, 'end'), { passive: false });
-canvas.addEventListener('mousedown', () => { Sfx.init(); if (G.state === 'title') Pressed.Enter = true; });
+canvas.addEventListener('mousedown', e => {
+  Sfx.init();
+  if (G.state === 'title') Pressed.Enter = true;
+  else if (G.state === 'pause') G.click = { x: e.clientX, y: e.clientY };
+});
 
 // ---------- Состояние ----------
 const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 0, walkT: 0, punchCd: 0, punchT: 0, hurtT: 0 };
@@ -342,6 +347,18 @@ const Game = {
     G.cam.x = P.x; G.cam.y = P.y;
     HUD.say(type === 'busted' ? 'Отпустили под подписку о невыхрюкивании.' : 'Врачи пришили пятачок обратно. Как новенький!', '#fff', 3.5);
     Save.save();
+  },
+
+  checkUpdate() {
+    const url = 'https://github.com/MotyaSolik/swin-auto/releases/latest';
+    Save.save();
+    if (window.Android && window.Android.openUrl) {
+      window.Android.openUrl(url);
+      G.updMsg = 'Открыл GitHub. Скачай SwinAuto.apk и установи поверх — прогресс сохранится.';
+    } else {
+      G.updMsg = 'Перезагружаю игру...';
+      setTimeout(() => location.reload(), 400);
+    }
   },
 
   toggleCam() {
@@ -506,11 +523,20 @@ function update(dt) {
     else if (hit('Escape', 'Backspace')) { G.dialog = null; G.state = 'play'; }
     return;
   }
-  if (G.state === 'pause') { if (hit('Escape', 'KeyP')) G.state = 'play'; return; }
+  if (G.state === 'pause') {
+    const c = G.click; G.click = null;
+    const b = c && pauseButtons().find(b => c.x > b.x && c.x < b.x + b.w && c.y > b.y && c.y < b.y + b.h);
+    if (b) pauseAction(b.key);
+    else if (hit('Escape', 'KeyP')) pauseAction('resume');
+    else if (hit('KeyV')) pauseAction('cam');
+    else if (hit('KeyN')) pauseAction('sound');
+    else if (hit('KeyU')) pauseAction('update');
+    return;
+  }
   if (G.state === 'map') { if (hit('KeyM', 'Escape', 'Tab')) G.state = 'play'; return; }
   if (G.state === 'win') { if (hit('Enter', 'NumpadEnter')) G.state = 'play'; return; }
 
-  if (hit('Escape', 'KeyP')) { G.state = 'pause'; return; }
+  if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.click = null; G.updMsg = null; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
   if (hit('KeyN')) Sfx.toggle();
   if (hit('KeyV')) Game.toggleCam();
@@ -615,15 +641,58 @@ function drawTitle(g) {
   lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.78 + i * 26 * s, '#ddd', '#000', 4));
 }
 
+function appVersion() {
+  try { if (window.Android && window.Android.version) return 'Версия ' + window.Android.version(); } catch (e) { /* нет моста */ }
+  return 'Веб-версия';
+}
+
+function pauseButtons() {
+  const bw = Math.min(440, W - 40), bh = clamp(H * 0.1, 36, 54), gap = bh * 0.22, x = (W - bw) / 2;
+  const y0 = clamp(H * 0.2, 60, 150);
+  const items = [
+    { key: 'resume', label: '▶  Продолжить', hint: 'Esc' },
+    { key: 'cam', label: `🎥  Камера: ${G.camMode === 'locked' ? 'над машиной' : 'карта'}`, hint: 'V' },
+    { key: 'sound', label: `${Sfx.on ? '🔊' : '🔇'}  Звук: ${Sfx.on ? 'вкл' : 'выкл'}`, hint: 'N' },
+    { key: 'update', label: '⬇  Обновить игру', hint: 'U' },
+  ];
+  return items.map((it, i) => Object.assign(it, { x, y: y0 + i * (bh + gap), w: bw, h: bh }));
+}
+
+function pauseAction(key) {
+  Sfx.click();
+  if (key === 'resume') G.state = 'play';
+  else if (key === 'cam') Game.toggleCam();
+  else if (key === 'sound') Sfx.toggle();
+  else if (key === 'update') Game.checkUpdate();
+}
+
 function drawPause(g) {
-  g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, 0, W, H);
-  logo(g, W / 2, H * 0.25, 70);
-  g.textAlign = 'center'; g.font = `40px ${FONT}`; outlined(g, 'ПАУЗА', W / 2, H * 0.42, '#fff', '#000', 6);
-  g.font = `18px ${FONT}`;
-  const lines = ['WASD / стрелки — ходить и рулить', 'Пробел — ручник (дрифт!)', 'E — угнать машину / выйти', 'Q — ударить (пешком)', 'Enter — взять задание у метки', 'Backspace — бросить задание',
-    'H — гудок · Shift — бег · M — карта · V — камера · N — звук', '', 'Звёзды розыска гаснут, если копы тебя не видят.', '«Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.', '', 'Esc — продолжить'];
-  lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.5 + i * 26, '#eee', '#000', 4));
-  g.font = `16px ${FONT}`; outlined(g, `Выполнено заданий: ${G.stats.missions}   Сюжет: ${Math.min(Missions.storyIdx, STORY.length)}/${STORY.length}`, W / 2, H - 30, '#ffd54a', '#000', 4);
+  g.fillStyle = 'rgba(10,6,12,0.78)'; g.fillRect(0, 0, W, H);
+  const bs = pauseButtons(), s = clamp(H / 700, 0.6, 1.2);
+  g.textAlign = 'center';
+  g.font = `${Math.round(34 * s + 6)}px ${FONT}`; outlined(g, 'ПАУЗА · НАСТРОЙКИ', W / 2, bs[0].y - 18 * s, '#ff8fc0', '#000', 6);
+  for (const b of bs) {
+    g.fillStyle = b.key === 'update' ? '#3a2a10' : '#221c2a'; rrect(g, b.x, b.y, b.w, b.h, 12); g.fill();
+    g.lineWidth = 2; g.strokeStyle = b.key === 'update' ? '#ffd54a' : '#ff8fc0'; g.stroke();
+    g.font = `${Math.round(b.h * 0.4)}px ${FONT}`; g.textAlign = 'left'; g.fillStyle = '#fff';
+    g.fillText(b.label, b.x + 18, b.y + b.h * 0.64);
+    if (!Touch.on) { g.textAlign = 'right'; g.fillStyle = '#8a8296'; g.font = `${Math.round(b.h * 0.32)}px ${FONT}`; g.fillText(b.hint, b.x + b.w - 16, b.y + b.h * 0.62); }
+  }
+  const last = bs[bs.length - 1];
+  let y = last.y + last.h + 26 * s;
+  g.textAlign = 'center'; g.font = `${Math.round(15 * s + 3)}px ${FONT}`;
+  if (G.updMsg) {
+    for (const l of wrapText(g, G.updMsg, last.w)) { outlined(g, l, W / 2, y, '#ffd54a', '#000', 4); y += 22 * s + 4; }
+  }
+  outlined(g, `${appVersion()} · Заданий: ${G.stats.missions} · Сюжет: ${Math.min(Missions.storyIdx, STORY.length)}/${STORY.length}`, W / 2, y, '#bbb', '#000', 4);
+  y += 34 * s;
+  if (!Touch.on && y < H - 120) {
+    g.font = `15px ${FONT}`;
+    const lines = ['WASD — ходить и рулить · Пробел — ручник · E — сесть/выйти · Q — удар',
+      'Enter — взять задание · Backspace — бросить · H — гудок · Shift — бег · M — карта',
+      'Розыск гаснет, если копы тебя не видят. «Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.'];
+    lines.forEach((l, i) => outlined(g, l, W / 2, y + i * 22, '#ddd', '#000', 4));
+  }
 }
 
 function drawOver(g) {
