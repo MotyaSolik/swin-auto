@@ -193,6 +193,7 @@ const World = {
       ['race', L * 0.86, N * 0.3, 'ГРЯЗНЫЕ КОЛЁСА', '#3fc8ff'],
       ['arcade', L * 0.62, N * 0.72, 'ИГРОТЕКА', '#a46bff'],
       ['home', L * 0.36, N * 0.46, 'ТВОЙ ГАРАЖ', '#9ccc65'],
+      ['lawyer', L * 0.55, N * 0.3, 'АДВОКАТ СВИНКИН', '#5b8cff'],
     ];
     for (const [id, px, py, label, roof] of defs) {
       const cands = this.buildings

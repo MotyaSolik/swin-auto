@@ -276,6 +276,7 @@ const Game = {
     P.money = d ? d.money || 0 : 0; Missions.storyIdx = d ? d.story || 0 : 0;
     G.won = d ? !!d.won : false; G.stats = (d && d.stats) || { missions: 0 };
     G.garage = (d && d.garage) || { owned: false, cars: [] }; G.ach = (d && d.ach) || {};
+    G.dodo = (d && d.dodo) || { knows: false, chats: {} };
     Missions.cur = null; Missions.nextDef = null; Police.clearWanted();
     Phone.msgs = (d && d.msgs) || []; Phone.unread = 0; Phone.waypoint = null;
     if (d && d.cam) G.camMode = d.cam;
@@ -571,6 +572,7 @@ function update(dt) {
   Missions.services(dt);
   Phone.tick();
   Ach.tick(dt);
+  Dodo.visit();
   if (hit('Enter', 'NumpadEnter') && !Missions.giverNear && !G.over && Garage.near()) { Garage.open(); return; }
   manageSpawns(dt);
   updateCamera(dt);
@@ -601,7 +603,7 @@ function draw() {
     if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, gv.color, 46, gv.letter); }
     for (const sv of SERVICES) {
       const p = World.places[sv.id];
-      if (p && (sv.id.startsWith('paint') || sv.id === 'scrap' || sv.id === 'home') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
+      if (p && (sv.id.startsWith('paint') || sv.id === 'scrap' || sv.id === 'home' || sv.id === 'lawyer') && isOnScreen(p.x, p.y, 60)) Render.marker(g, p.x, p.y, sv.color, 40, sv.letter);
     }
     const tn = Missions.next();
     if (tn) Render.marker(g, tn.x, tn.y, '#7fd4ff', 44);

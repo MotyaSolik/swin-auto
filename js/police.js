@@ -17,12 +17,13 @@ const Police = {
       HUD.starPulse = 1.2;
       if (msg) HUD.say(msg, '#ff6b6b', 2);
       if (before === 0) HUD.say(pick(['ППС выехала на вызов!', 'Хрюкополиция в пути!', 'Тебя ищут копы!']), '#6bb8ff', 2.5);
+      if (s >= 5) dodoFiveStars();
       if (s >= 2 && !this.lawyerSms) { this.lawyerSms = true; setTimeout(() => Phone.sms('Адвокат Свинкин', 'Вижу, у вас проблемы с ППС. Звоните — сниму звезду за $500.'), 3000); }
     }
   },
 
   clearWanted() {
-    this.peak = 0;
+    this.peak = 0; this.fiveSms = false;
     this.wanted = 0; this.calm = 0; this.bust = 0;
     for (const c of G.cars) {
       if (c.driver === 'police' && c.ai && c.ai.mode === 'chase') { c.siren = false; if (!attachToLane(c)) c.ai.lost = true; }
