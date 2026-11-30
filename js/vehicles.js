@@ -236,6 +236,7 @@ function chooseNext(c) {
     if (nd === d) ai.target = { x: W.nodeX(node), y: ly, ndir: d, nroad: j };
     else if (nd === (d + 2) % 4) ai.target = { x: W.nodeX(node), y: W.laneY(nd, j), ndir: nd, nroad: j };
     else ai.target = { x: W.laneX(nd, node), y: ly, ndir: nd, nroad: node };
+    ai.target.ni = node; ai.target.nj = j;
   } else {
     const i = ai.road, lx = W.laneX(d, i);
     if (sgn > 0) { for (let k = 0; k < nJ; k++) if (W.nodeY(k) > c.y + T * 0.9) { node = k; break; } }
@@ -249,6 +250,7 @@ function chooseNext(c) {
     if (nd === d) ai.target = { x: lx, y: W.nodeY(j), ndir: d, nroad: i };
     else if (nd === (d + 2) % 4) ai.target = { x: W.laneX(nd, i), y: W.nodeY(j), ndir: nd, nroad: i };
     else ai.target = { x: lx, y: W.laneY(nd, j), ndir: nd, nroad: j };
+    ai.target.ni = i; ai.target.nj = j;
   }
 }
 
@@ -277,27 +279,38 @@ function aiTraffic(c, dt) {
   let desired = ai.cruise;
   if (t.ndir !== ai.dir && dd < 110) desired = Math.min(desired, 75);
   if (Math.abs(ad) > 0.5) desired = Math.min(desired, 65);
+  // светофор
+  const lim = Lights.limit(c, t);
+  ai.redStop = lim !== null && lim < 8;
+  if (lim !== null) desired = Math.min(desired, lim);
 
   // препятствия впереди
   if (ai.ignore > 0) ai.ignore -= dt;
   else {
     const look = 44 + c.speed * 0.6;
-    let block = 1e9;
-    const chk = (ox, oy, rad) => {
+    let block = 1e9, blocker = null;
+    const chk = (ox, oy, rad, obj) => {
       const rx = ox - c.x, ry = oy - c.y;
       const al = rx * fx + ry * fy;
       if (al <= 0 || al > look + c.m.l / 2) return;
       const lat = -rx * fy + ry * fx;
-      if (Math.abs(lat) < rad) block = Math.min(block, al);
+      if (Math.abs(lat) < rad && al < block) { block = al; blocker = obj || null; }
     };
-    for (const o of G.cars) if (o !== c && Math.abs(o.x - c.x) < 260 && Math.abs(o.y - c.y) < 260) chk(o.x, o.y, (c.m.w + o.m.w) / 2 - 2);
+    for (const o of G.cars) if (o !== c && Math.abs(o.x - c.x) < 260 && Math.abs(o.y - c.y) < 260) chk(o.x, o.y, (c.m.w + o.m.w) / 2 - 2, o);
     for (const p of G.peds) if (p.state !== 'down' && Math.abs(p.x - c.x) < 200 && Math.abs(p.y - c.y) < 200) chk(p.x, p.y, c.m.w / 2 + 8);
     if (!P.car && G.state === 'play') chk(P.x, P.y, c.m.w / 2 + 10);
     if (block < 1e9) {
       const gap = block - c.m.l / 2 - 14;
       desired = gap < 18 ? 0 : Math.min(desired, desired * gap / look);
-      if (c.speed < 12) { ai.wait += dt; if (ai.wait > 4) { ai.wait = 0; ai.ignore = 1.4; c.honk = 0.6; if (isOnScreen(c.x, c.y, 0) && Math.random() < 0.5) Sfx.horn(); } }
-    } else ai.wait = 0;
+      // стоим в очереди за машиной у светофора или в такой же очереди — это нормально, не таранить
+      const queued = blocker && blocker.ai && blocker.driver && blocker.driver !== 'player' && (blocker.ai.redStop || blocker.ai.queued);
+      ai.queued = c.speed < 12 && !!queued;
+      if (c.speed < 12) {
+        ai.waitAll = (ai.waitAll || 0) + dt;
+        if (!queued) ai.wait += dt;
+        if (ai.wait > 4 || ai.waitAll > 16) { ai.wait = 0; ai.waitAll = 0; ai.ignore = 1.4; c.honk = 0.6; if (isOnScreen(c.x, c.y, 0) && Math.random() < 0.5) Sfx.horn(); }
+      }
+    } else { ai.wait = 0; ai.waitAll = 0; ai.queued = false; }
   }
   const v = c.fwd();
   if (desired <= 0) ctl.th = v > 5 ? -1 : 0;
@@ -305,6 +318,7 @@ function aiTraffic(c, dt) {
   else if (v > desired + 18) ctl.th = -1;
   else ctl.th = 0.15;
   // застрял
+  ai.idle = c.speed < 5 && !ai.redStop && !ai.queued ? (ai.idle || 0) + dt : 0;
   if (ctl.th > 0 && Math.abs(v) < 8) { ai.stuck += dt; if (ai.stuck > 2.5) { ai.stuck = 0; ai.rev = 0.9; } }
   else ai.stuck = Math.max(0, ai.stuck - dt);
 }

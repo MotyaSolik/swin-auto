@@ -479,7 +479,7 @@ function manageSpawns(dt) {
     if (c === P.car || c.mission) continue;
     const d = d2(c.x, c.y, o.x, o.y);
     const far = c.parked ? (c.state === 'wreck' && d > 1800 * 1800) : d > 1700 * 1700;
-    const lost = c.ai && c.ai.lost && !isOnScreen(c.x, c.y, 100);
+    const lost = c.ai && (c.ai.lost || c.ai.idle > 10) && !isOnScreen(c.x, c.y, 100);
     const abandoned = !c.driver && !c.parked && d > 2600 * 2600;
     if ((far && !isOnScreen(c.x, c.y, 100)) || lost || abandoned) c.dead = true;
   }
@@ -487,7 +487,7 @@ function manageSpawns(dt) {
   // трафик
   let traffic = 0;
   for (const c of G.cars) if (c.driver && c.driver !== 'player' && c.ai && c.ai.mode === 'traffic' && d2(c.x, c.y, o.x, o.y) < 1500 * 1500) traffic++;
-  if (traffic < 26) {
+  if (traffic < 22) {
     const isCop = Math.random() < 0.07;
     spawnLaneCar(isCop ? 'police' : pick(TRAFFIC_MIX), o.x, o.y, 700, 1300, { driver: isCop ? 'police' : 'ai' });
   }
@@ -606,6 +606,7 @@ function draw() {
 
   Render.drawGround(g);
   FX.drawSkids(g);
+  Lights.draw(g);
 
   // наземные метки
   const tg = G.state === 'play' || G.state === 'phone' ? navTarget() : null;
