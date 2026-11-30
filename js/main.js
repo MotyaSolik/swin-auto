@@ -85,7 +85,7 @@ const Touch = {
       }
       return;
     }
-    if (G.state === 'title') { Pressed.Enter = true; return; }
+    if (G.state === 'title') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
     if (G.state === 'dialog') {
       if (type === 'start') { const t = e.changedTouches[0]; if (t && t.clientY > H * 0.5 && t.clientX < W * 0.3) Pressed.Escape = true; else Pressed.Enter = true; }
       return;
@@ -215,8 +215,7 @@ canvas.addEventListener('touchend', e => Touch.handle(e, 'end'), { passive: fals
 canvas.addEventListener('touchcancel', e => Touch.handle(e, 'end'), { passive: false });
 canvas.addEventListener('mousedown', e => {
   Sfx.init();
-  if (G.state === 'title') Pressed.Enter = true;
-  else if (G.state === 'pause' || G.state === 'phone') G.click = { x: e.clientX, y: e.clientY };
+  if (G.state === 'title' || G.state === 'pause' || G.state === 'phone') G.click = { x: e.clientX, y: e.clientY };
 });
 
 // ---------- Состояние ----------
@@ -224,7 +223,7 @@ const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 
 const G = {
   state: 'title', time: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
   cam: { x: 0, y: 0, z: 1, shake: 0, rot: 0 }, camMode: 'free', view: { x0: 0, y0: 0, x1: 0, y1: 0 },
-  over: null, dialog: null, spawnT: 0, saveT: 0, won: false, stats: { missions: 0 },
+  over: null, dialog: null, titleMenu: 'main', pauseMenu: 'main', spawnT: 0, saveT: 0, won: false, stats: { missions: 0 },
 };
 const playerPos = () => P.car || P;
 // мировые координаты -> экранные (с учётом поворота камеры)
@@ -238,18 +237,6 @@ function isOnScreen(x, y, m) {
   const v = G.view;
   return x > v.x0 - m && x < v.x1 + m && y > v.y0 - m && y < v.y1 + m;
 }
-
-const Save = {
-  key: 'swinauto.save.v1', data: null,
-  load() { try { const s = localStorage.getItem(this.key); this.data = s ? JSON.parse(s) : null; } catch (e) { this.data = null; } },
-  save() {
-    if (G.state === 'title') return;
-    try {
-      this.data = { money: Math.floor(P.money), story: Missions.storyIdx, won: G.won, stats: G.stats };
-      localStorage.setItem(this.key, JSON.stringify(this.data));
-    } catch (e) { /* хранилище недоступно — играем без сохранений */ }
-  },
-};
 
 // ---------- Игра ----------
 const Game = {
@@ -268,23 +255,38 @@ const Game = {
     for (let i = 0; i < 30; i++) spawnLaneCar(pick(TRAFFIC_MIX), G.cam.x, G.cam.y, 0, 1400, { visible: true });
   },
 
-  start(cont) {
-    G.state = 'play';
-    if (cont && Save.data) { P.money = Save.data.money || 0; Missions.storyIdx = Save.data.story || 0; G.won = !!Save.data.won; G.stats = Save.data.stats || { missions: 0 }; }
-    else { P.money = 0; Missions.storyIdx = 0; G.won = false; G.stats = { missions: 0 }; }
+  // d — данные сохранения (null = новая игра)
+  start(d) {
+    if (P.car) { const c = P.car; this.exitCar(true); c.dead = true; }
+    G.state = 'play'; G.over = null; G.dialog = null; G.titleMenu = 'main'; G.pauseMenu = 'main';
+    P.money = d ? d.money || 0 : 0; Missions.storyIdx = d ? d.story || 0 : 0;
+    G.won = d ? !!d.won : false; G.stats = (d && d.stats) || { missions: 0 };
+    Missions.cur = null; Missions.nextDef = null; Police.clearWanted();
+    Phone.msgs = (d && d.msgs) || []; Phone.unread = 0; Phone.waypoint = null;
+    if (d && d.cam) G.camMode = d.cam;
     HUD.shownMoney = P.money;
-    const b = World.places.bacon;
-    const s = World.nearestTile(b.x, b.y, [TL.WALK]);
-    P.x = s.x; P.y = s.y; P.hp = 100; P.car = null; P.a = 0;
+    let x, y;
+    if (d && d.x !== undefined && !World.solid(d.x, d.y)) { x = d.x; y = d.y; }
+    else { const b = World.places.bacon, s = World.nearestTile(b.x, b.y, [TL.WALK]); x = s.x; y = s.y; }
+    P.x = x; P.y = y; P.a = d && d.a || 0; P.hp = d ? clamp(d.hp || 100, 30, 100) : 100; P.car = null; P.stun = 0; P.vx = P.vy = 0;
     G.cam.x = P.x; G.cam.y = P.y;
-    // убираем машины и прохожих рядом, чтобы всё заспавнилось заново вокруг игрока
+    // убираем машины рядом, чтобы всё заспавнилось заново вокруг игрока
     G.cars = G.cars.filter(c => c.parked || d2(c.x, c.y, P.x, P.y) < 1500 * 1500);
-    HUD.big('$winAuto', 'Добро пожаловать в Свинополис!', '#ff8fc0', 3);
-    if (Missions.storyIdx < STORY.length) HUD.say(`Дядя Бекон ждёт тебя у гаража — розовая метка «Б». Подойди и жми ${Touch.on ? 'OK' : 'Enter'}.`, '#ff8fc0', 7);
-    else HUD.say(`Цель: заработай ${fmtMoney(GOAL_MONEY)}!`, '#ffd54a', 5);
-    setTimeout(() => Phone.sms('Дядя Бекон', Missions.storyIdx < STORY.length
-      ? 'Заходи в гараж, есть работа. Или просто позвони мне — T или кнопка 📱.'
-      : 'Скучаешь? Таксуй, вози пиццу, гоняй. Все номера у тебя в контактах.'), 2500);
+    if (d && d.car && MODELS[d.car.model]) {
+      let c = new Car(d.car.model, P.x, P.y, P.a, d.car.color);
+      if (carHitsWorld(c, c.x, c.y, c.a)) { const r = World.nearestTile(P.x, P.y, [TL.ROAD]); c.x = r.x; c.y = r.y; }
+      for (const o of G.cars) if (d2(o.x, o.y, c.x, c.y) < 70 * 70 && o.driver !== 'player') o.dead = true;
+      c.hp = clamp(d.car.hp || c.m.hp, 10, c.m.hp);
+      G.cars.push(c); this.enterCar(c);
+    }
+    if (d) {
+      HUD.big('ЗАГРУЖЕНО', Save.describe(d), '#9dff8a', 2.5);
+    } else {
+      HUD.big('$winAuto', 'Добро пожаловать в Свинополис!', '#ff8fc0', 3);
+      HUD.say(`Дядя Бекон ждёт тебя у гаража — розовая метка «Б». Подойди и жми ${Touch.on ? 'OK' : 'Enter'}.`, '#ff8fc0', 7);
+      setTimeout(() => Phone.sms('Дядя Бекон', 'Заходи в гараж, есть работа. Или просто позвони мне — T или кнопка 📱.'), 2500);
+    }
+    if (d && Missions.storyIdx >= STORY.length) HUD.say(`Цель: заработай ${fmtMoney(GOAL_MONEY)}!`, '#ffd54a', 5);
     Save.save();
   },
 
@@ -517,8 +519,8 @@ function update(dt) {
   G.time += dt;
   HUD.update(dt);
   if (G.state === 'title') {
-    if (hit('Enter', 'NumpadEnter', 'Space')) Game.start(false);
-    else if (hit('KeyC') && Save.data) Game.start(true);
+    updateTitle();
+    if (G.state !== 'title') return;
     simWorld(dt); manageSpawns(dt); updateCamera(dt);
     return;
   }
@@ -527,21 +529,12 @@ function update(dt) {
     else if (hit('Escape', 'Backspace')) { G.dialog = null; G.state = 'play'; }
     return;
   }
-  if (G.state === 'pause') {
-    const c = G.click; G.click = null;
-    const b = c && pauseButtons().find(b => c.x > b.x && c.x < b.x + b.w && c.y > b.y && c.y < b.y + b.h);
-    if (b) pauseAction(b.key);
-    else if (hit('Escape', 'KeyP')) pauseAction('resume');
-    else if (hit('KeyV')) pauseAction('cam');
-    else if (hit('KeyN')) pauseAction('sound');
-    else if (hit('KeyU')) pauseAction('update');
-    return;
-  }
+  if (G.state === 'pause') { updatePause(); return; }
   if (G.state === 'map') { if (hit('KeyM', 'Escape', 'Tab')) G.state = 'play'; return; }
   if (G.state === 'win') { if (hit('Enter', 'NumpadEnter')) G.state = 'play'; return; }
   if (G.state === 'phone') { Phone.update(); Sfx.update(); return; }
 
-  if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.click = null; if (['uptodate', 'browser', 'error'].includes(Updater.state)) Updater.state = 'idle'; return; }
+  if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.pauseMenu = 'main'; G.click = null; if (['uptodate', 'browser', 'error'].includes(Updater.state)) Updater.state = 'idle'; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
   if (hit('KeyN')) Sfx.toggle();
   if (hit('KeyV')) Game.toggleCam();
@@ -629,26 +622,6 @@ function logo(g, x, y, size) {
   g.restore();
 }
 
-function drawTitle(g) {
-  const gr = g.createLinearGradient(0, 0, 0, H);
-  gr.addColorStop(0, 'rgba(20,5,15,0.55)'); gr.addColorStop(1, 'rgba(20,5,15,0.85)');
-  g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  const s = clamp(Math.min(W / 900, H / 650), 0.45, 1.4);
-  HUD.pigFace(g, W / 2, H * 0.2, 1.1 * s);
-  logo(g, W / 2, H * 0.38, 110 * s);
-  g.textAlign = 'center';
-  g.font = `${22 * s}px ${FONT}`; outlined(g, 'Город Свинополис. Угоняй. Хрюкай. Богатей.', W / 2, H * 0.38 + 85 * s, '#ffe7a3', '#000', 5);
-  const blink = (G.time * 2 | 0) % 2;
-  g.font = `${28 * s}px ${FONT}`;
-  outlined(g, Touch.on ? 'Коснись экрана — новая игра' : 'Enter — новая игра', W / 2, H * 0.6, blink ? '#fff' : '#ff8fc0', '#000', 6);
-  if (Save.data) { g.font = `${21 * s}px ${FONT}`; outlined(g, `C — продолжить (${fmtMoney(Save.data.money || 0)}, миссия ${Math.min((Save.data.story || 0) + 1, STORY.length)}/${STORY.length})`, W / 2, H * 0.6 + 40 * s, '#9dff8a', '#000', 5); }
-  g.font = `${16 * s}px ${FONT}`;
-  const lines = ['WASD / стрелки — ходить и рулить     Пробел — ручник     E — сесть / выйти из машины',
-    'Q — ударить     Enter — взять задание     Backspace — бросить задание     H — гудок     Shift — бег',
-    'M — карта     T — телефон     V — камера     N — звук     Esc — пауза'];
-  lines.forEach((l, i) => outlined(g, l, W / 2, H * 0.78 + i * 26 * s, '#ddd', '#000', 4));
-}
-
 // ---------- Обновление из игры ----------
 const RELEASES_PAGE = 'https://github.com/MotyaSolik/swin-auto/releases/latest';
 const Updater = {
@@ -722,56 +695,6 @@ function appVersion() {
   return 'Веб-версия';
 }
 
-function pauseButtons() {
-  const bw = Math.min(440, W - 40), bh = clamp(H * 0.1, 36, 54), gap = bh * 0.22, x = (W - bw) / 2;
-  const y0 = clamp(H * 0.2, 60, 150);
-  const items = [
-    { key: 'resume', label: '▶  Продолжить', hint: 'Esc' },
-    { key: 'cam', label: `🎥  Камера: ${G.camMode === 'locked' ? 'над машиной' : 'карта'}`, hint: 'V' },
-    { key: 'sound', label: `${Sfx.on ? '🔊' : '🔇'}  Звук: ${Sfx.on ? 'вкл' : 'выкл'}`, hint: 'N' },
-    { key: 'update', label: Updater.label(), hint: 'U' },
-  ];
-  return items.map((it, i) => Object.assign(it, { x, y: y0 + i * (bh + gap), w: bw, h: bh }));
-}
-
-function pauseAction(key) {
-  Sfx.click();
-  if (key === 'resume') G.state = 'play';
-  else if (key === 'cam') Game.toggleCam();
-  else if (key === 'sound') Sfx.toggle();
-  else if (key === 'update') Game.checkUpdate();
-}
-
-function drawPause(g) {
-  g.fillStyle = 'rgba(10,6,12,0.78)'; g.fillRect(0, 0, W, H);
-  const bs = pauseButtons(), s = clamp(H / 700, 0.6, 1.2);
-  g.textAlign = 'center';
-  g.font = `${Math.round(34 * s + 6)}px ${FONT}`; outlined(g, 'ПАУЗА · НАСТРОЙКИ', W / 2, bs[0].y - 18 * s, '#ff8fc0', '#000', 6);
-  for (const b of bs) {
-    g.fillStyle = b.key === 'update' ? '#3a2a10' : '#221c2a'; rrect(g, b.x, b.y, b.w, b.h, 12); g.fill();
-    g.lineWidth = 2; g.strokeStyle = b.key === 'update' ? '#ffd54a' : '#ff8fc0'; g.stroke();
-    g.font = `${Math.round(b.h * 0.4)}px ${FONT}`; g.textAlign = 'left'; g.fillStyle = '#fff';
-    g.fillText(b.label, b.x + 18, b.y + b.h * 0.64);
-    if (!Touch.on) { g.textAlign = 'right'; g.fillStyle = '#8a8296'; g.font = `${Math.round(b.h * 0.32)}px ${FONT}`; g.fillText(b.hint, b.x + b.w - 16, b.y + b.h * 0.62); }
-  }
-  const last = bs[bs.length - 1];
-  let y = last.y + last.h + 26 * s;
-  g.textAlign = 'center'; g.font = `${Math.round(15 * s + 3)}px ${FONT}`;
-  const um = Updater.message();
-  if (um) {
-    for (const l of wrapText(g, um, last.w)) { outlined(g, l, W / 2, y, '#ffd54a', '#000', 4); y += 22 * s + 4; }
-  }
-  outlined(g, `${appVersion()} · Заданий: ${G.stats.missions} · Сюжет: ${Math.min(Missions.storyIdx, STORY.length)}/${STORY.length}`, W / 2, y, '#bbb', '#000', 4);
-  y += 34 * s;
-  if (!Touch.on && y < H - 120) {
-    g.font = `15px ${FONT}`;
-    const lines = ['WASD — ходить и рулить · Пробел — ручник · E — сесть/выйти · Q — удар',
-      'Enter — взять задание · Backspace — бросить · H — гудок · Shift — бег · M — карта · T — телефон',
-      'Розыск гаснет, если копы тебя не видят. «Хрю-Покраска» (К) сбрасывает розыск, «Хрюк-Утиль» ($) покупает тачки.'];
-    lines.forEach((l, i) => outlined(g, l, W / 2, y + i * 22, '#ddd', '#000', 4));
-  }
-}
-
 function drawOver(g) {
   const o = G.over, k = clamp((3.5 - o.t) * 2, 0, 1);
   g.fillStyle = o.type === 'busted' ? `rgba(20,40,120,${0.35 * k})` : `rgba(120,0,0,${0.35 * k})`; g.fillRect(0, 0, W, H);
@@ -810,7 +733,10 @@ if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"
 
 // Хуки для Android-обёртки (кнопка «Назад» и сворачивание приложения)
 window.androidBack = () => {
-  if (G.state === 'play') { G.state = 'pause'; return true; }
+  if (G.state === 'title') { if (G.titleMenu !== 'main') { G.titleMenu = 'main'; return true; } return false; }
+  if (G.state === 'phone') { Phone.back(); return true; }
+  if (G.state === 'pause' && G.pauseMenu !== 'main') { G.pauseMenu = 'main'; return true; }
+  if (G.state === 'play') { G.state = 'pause'; G.pauseMenu = 'main'; return true; }
   if (G.state === 'pause' || G.state === 'map' || G.state === 'win') { G.state = 'play'; return true; }
   if (G.state === 'dialog') { G.dialog = null; G.state = 'play'; return true; }
   return false;

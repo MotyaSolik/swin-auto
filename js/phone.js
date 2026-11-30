@@ -104,7 +104,7 @@ const Phone = {
   app(id) {
     Sfx.click();
     if (id === 'close') return this.close();
-    if (id === 'settings') { this.close(); G.state = 'pause'; G.click = null; return; }
+    if (id === 'settings') { this.close(); G.state = 'pause'; G.pauseMenu = 'main'; G.click = null; return; }
     if (id === 'sms') this.unread = 0;
     this.screen = id; this.sel = 0; this.scroll = 0;
   },
