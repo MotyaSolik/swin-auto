@@ -78,6 +78,11 @@ const Touch = {
   handle(e, type) {
     this.on = true; Sfx.init();
     e.preventDefault();
+    if (G.state === 'minigame') {
+      const t = e.changedTouches[0];
+      if (type === 'start' && t) HJ.pointer(t.clientX, t.clientY, true);
+      else if (type === 'end') HJ.pointer(-1, -1, e.touches.length > 0);
+    }
     if (type === 'end') {   // отпускание пальца обрабатываем всегда, иначе кнопки «залипают» за меню
       for (const t of e.changedTouches) {
         const id = t.identifier, bid = this.btn[id];
@@ -215,8 +220,10 @@ canvas.addEventListener('touchstart', e => Touch.handle(e, 'start'), { passive: 
 canvas.addEventListener('touchmove', e => Touch.handle(e, 'move'), { passive: false });
 canvas.addEventListener('touchend', e => Touch.handle(e, 'end'), { passive: false });
 canvas.addEventListener('touchcancel', e => Touch.handle(e, 'end'), { passive: false });
+canvas.addEventListener('mouseup', () => { if (G.state === 'minigame') HJ.held = false; });
 canvas.addEventListener('mousedown', e => {
   Sfx.init();
+  if (G.state === 'minigame') { HJ.pointer(e.clientX, e.clientY, true); return; }
   if (G.state === 'title' || G.state === 'pause' || G.state === 'phone') G.click = { x: e.clientX, y: e.clientY };
 });
 
@@ -537,6 +544,7 @@ function update(dt) {
   if (G.state === 'map') { if (hit('KeyM', 'Escape', 'Tab')) G.state = 'play'; return; }
   if (G.state === 'win') { if (hit('Enter', 'NumpadEnter')) G.state = 'play'; return; }
   if (G.state === 'phone') { Phone.update(); Sfx.update(); return; }
+  if (G.state === 'minigame') { HJ.update(dt); return; }
 
   if (hit('Escape', 'KeyP')) { G.state = 'pause'; G.pauseMenu = 'main'; G.click = null; if (['uptodate', 'browser', 'error'].includes(Updater.state)) Updater.state = 'idle'; return; }
   if (hit('KeyM', 'Tab')) { G.state = 'map'; return; }
@@ -608,6 +616,7 @@ function draw() {
   if (G.over) drawOver(g);
   if (G.state === 'dialog' && G.dialog) HUD.drawDialog(g, G.dialog);
   if (G.state === 'phone') Phone.draw(g);
+  if (G.state === 'minigame') HJ.draw(g);
   if (G.state === 'map') HUD.drawBigMap(g);
   if (G.state === 'pause') drawPause(g);
   if (G.state === 'win') drawWin(g);
@@ -738,6 +747,7 @@ if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"
 
 // Хуки для Android-обёртки (кнопка «Назад» и сворачивание приложения)
 window.androidBack = () => {
+  if (G.state === 'minigame') { HJ.close(false); return true; }
   if (G.state === 'title') { if (G.titleMenu !== 'main') { G.titleMenu = 'main'; return true; } return false; }
   if (G.state === 'phone') { Phone.back(); return true; }
   if (G.state === 'pause' && G.pauseMenu !== 'main') { G.pauseMenu = 'main'; return true; }

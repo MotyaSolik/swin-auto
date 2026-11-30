@@ -192,12 +192,27 @@ function raceJob() {
   };
 }
 
+function arcadeJob() {
+  const first = !(G.stats.arcade > 0);
+  return {
+    title: 'Хрю-Прыг', side: 'arcade', reward: first ? 750 : 250,
+    brief: first
+      ? 'Дядь, выручай! Я двадцатый раз падаю на вилках в «Хрю-Прыг». Вот мой телефон — пройди уровень до конца! Касание экрана — прыжок, держи палец, чтобы прыгать сразу после приземления.'
+      : 'Опять я застрял! Пройди ещё разок, а? Заплачу карманными.',
+    start(m) { m.data.done = false; m.data.quit = false; HJ.open(() => { m.data.done = true; }, () => { m.data.quit = true; }); },
+    steps: [{ text: 'Пройди уровень в «Хрю-Прыг»', check: m => m.data.done }],
+    failIf: m => (m.data.quit ? 'Ты вернул телефон, не пройдя уровень' : null),
+    done() { G.stats.arcade = (G.stats.arcade || 0) + 1; HUD.say('Хрюнька: «Ура! Ты лучший! Держи мои карманные.»', '#c792ff', 4); },
+  };
+}
+
 // ---------- Менеджер миссий ----------
 const GIVERS = [
   { id: 'bacon', kind: 'story', name: 'Дядя Бекон', color: '#ff4fa0', letter: 'Б' },
   { id: 'taxi', kind: 'taxi', name: 'Таксопарк «Пятак»', color: '#ffd23f', letter: 'Т' },
   { id: 'pizza', kind: 'pizza', name: 'Пиццерия «Хрю-Хрю»', color: '#ff7a1a', letter: 'П' },
   { id: 'race', kind: 'race', name: 'Гонки «Грязные колёса»', color: '#3fc8ff', letter: 'Г' },
+  { id: 'arcade', kind: 'arcade', name: 'Игротека «Пятачок»', color: '#a46bff', letter: 'И' },
 ];
 const SERVICES = [
   { id: 'paint1', name: 'Хрю-Покраска', color: '#4fc94f', letter: 'К' },
@@ -312,6 +327,9 @@ const Missions = {
       const d = pizzaJob(); Game.dialog('Повар Окорок', d.title, d.brief, 'Оплата: чаевые + бонус за скорость', () => this.start(pizzaJob()));
     } else if (gv.kind === 'race') {
       const d = raceJob(); Game.dialog('Шкварка', d.title, d.brief, `Награда: ${fmtMoney(d.reward)}`, () => this.start(raceJob()));
+    } else if (gv.kind === 'arcade') {
+      const d = arcadeJob();
+      Game.dialog('Племяш Хрюнька', 'Мини-игра «Хрю-Прыг»', d.brief, `Награда: ${fmtMoney(d.reward)}`, () => this.start(arcadeJob()));
     }
   },
 
