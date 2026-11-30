@@ -103,7 +103,9 @@ const Phone = {
         if (Net.state === 'joining') return [{ label: 'Подключаюсь...', sub: 'Секунду', act() {} }];
         const it = [
           { label: '🐷 Ник: ' + Net.name, sub: 'Нажми, чтобы сменить', act: () => Net.rerollName() },
-          { label: '➕ Создать комнату', sub: 'Получишь код для друзей', act: () => Net.join(null, true) },
+          { label: '📋 Список комнат', sub: 'Открытые комнаты других игроков', act: () => { this.screen = 'lobby'; this.sel = 0; Net.lobby = []; Net.fetchLobby(); } },
+          { label: '➕ Открытая комната', sub: 'Видна всем в списке комнат', act: () => Net.join(null, true, true) },
+          { label: '🔒 Закрытая комната', sub: 'Только для тех, кому дашь код', act: () => Net.join(null, true, false) },
           { label: '🔢 Войти по коду', sub: 'Код из 4 цифр от друга', act: () => { this.screen = 'keypad'; this.code = ''; this.sel = 0; } },
         ];
         if (Net.state === 'error') it.unshift({ label: '⚠ ' + Net.err, color: '#7a3a3a', act: () => { Net.state = 'off'; } });
@@ -121,7 +123,7 @@ const Phone = {
       case 'room': {
         if (!Net.room) { this.screen = 'online'; return this.items(); }
         const o = playerPos();
-        const it = [{ label: `Комната ${Net.room}`, sub: `Игроков: ${Net.count()}/${NET_MAX} · ${Net.connected ? 'на связи' : 'нет связи...'}`, act() {} }];
+        const it = [{ label: `${Net.open ? '📋' : '🔒'} Комната ${Net.room}`, sub: `Игроков: ${Net.count()}/${NET_MAX} · ${Net.open ? 'открытая' : 'по коду'} · ${Net.connected ? 'на связи' : 'нет связи...'}`, act() {} }];
         for (const id in Net.players) {
           const pl = Net.players[id];
           it.push({ label: pl.n, face: pl.color, sub: Math.round(dist(o.x, o.y, pl.rx, pl.ry) / 8) + ' м' + (pl.car ? ' · за рулём' : '') + ' · поставить метку',
@@ -129,6 +131,18 @@ const Phone = {
         }
         it.push({ label: '💬 Быстрые фразы', act: () => { this.screen = 'phrases'; this.sel = 0; } });
         it.push({ label: '🚪 Выйти из комнаты', act: () => { Net.leave(); HUD.toast('🌐 Ты вышел из комнаты'); this.screen = 'online'; this.sel = 0; } });
+        return it;
+      }
+      case 'lobby': {
+        if (Net.room) { this.screen = 'room'; return this.items(); }
+        if (Net.state === 'joining') return [{ label: 'Подключаюсь...', act() {} }];
+        const it = Net.lobby.map(r => ({
+          label: r.name, sub: `👥 ${r.count}/${NET_MAX} · код ${r.code}${r.count >= NET_MAX ? ' · полная' : ''}`,
+          act: () => { if (r.count < NET_MAX) { Net.join(r.code, false, true); this.screen = 'online'; this.sel = 0; } },
+        }));
+        if (Net.state === 'error') it.unshift({ label: '⚠ ' + Net.err, color: '#7a3a3a', act: () => { Net.state = 'off'; } });
+        if (!it.length) it.push({ label: Net.lobbyErr || (Net.lobbyBusy ? 'Загружаю...' : 'Открытых комнат нет'), sub: Net.lobbyErr ? '' : 'Создай свою — она появится здесь', act() {} });
+        it.push({ label: '🔄 Обновить', act: () => Net.fetchLobby() });
         return it;
       }
       case 'phrases': return NET_PHRASES.map(t => ({ label: t, act: () => { Net.sendChat(t); this.screen = 'room'; this.close(); } }));
@@ -156,7 +170,7 @@ const Phone = {
   back() {
     if (this.screen === 'home') this.close();
     else if (this.screen === 'call') this.hangup();
-    else if (this.screen === 'keypad') { this.screen = 'online'; this.sel = 0; }
+    else if (this.screen === 'keypad' || this.screen === 'lobby') { this.screen = 'online'; this.sel = 0; }
     else if (this.screen === 'phrases') { this.screen = 'room'; this.sel = 0; }
     else { this.screen = 'home'; this.sel = 0; }
   },
@@ -173,6 +187,7 @@ const Phone = {
     }
     if (this.screen === 'call' && this.call && this.call.then && performance.now() - this.call.tAns > 1400) { this.hangup(); return; }
 
+    if (this.screen === 'lobby' && performance.now() - Net.lobbyT > 4000) Net.fetchLobby();
     const items = this.items(), n = items.length;
     const c = G.click; G.click = null;
     if (c) {
@@ -262,7 +277,7 @@ const Phone = {
     g.font = `${fs * 0.8}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, sx + 8, sy + fs);
     g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${'★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
-    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', room: 'Комната', phrases: 'Фразы' }[this.screen];
+    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', room: 'Комната', phrases: 'Фразы' }[this.screen];
     g.textAlign = 'center'; g.font = `${fs * 1.15}px ${FONT}`; g.fillStyle = '#ffb3cf';
     g.fillText(title, sx + sw / 2, sy + sh * 0.1);
     if (L.back) { g.textAlign = 'left'; g.font = `${fs * 1.6}px ${FONT}`; g.fillStyle = '#ffd54a'; g.fillText('‹', sx + 8, sy + sh * 0.105); }

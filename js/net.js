@@ -1,6 +1,9 @@
 'use strict';
 // ---------- Онлайн: до 10 игроков в одной комнате (Firebase Realtime Database) ----------
 const NET_MAX = 10;
+// Список открытых комнат хранится в служебной «комнате» 0000: каждый игрок открытой комнаты
+// пишет туда запись {n: название, x: код комнаты, y: 0, t}. Так подходят уже опубликованные правила базы.
+const NET_LOBBY = '0000';
 const NET_RATE = 1 / 8;          // отправка своего положения 8 раз в секунду
 const NET_STALE = 12000;         // игрок пропал, если от него нет вестей 12 с
 const NET_NAMES = ['Хряк', 'Пятачок', 'Бекончик', 'Шкварка', 'Окорок', 'Сосиска', 'Хрюндель', 'Поросёнок', 'Кабанчик', 'Сальце', 'Копытце', 'Хрюша'];
@@ -10,7 +13,7 @@ const NET_COLORS = ['#4fc3ff', '#ffd23f', '#7CFF6B', '#ff8a3d', '#c792ff', '#ff5
 const Net = {
   db: null, room: null, id: null, name: '', state: 'off', err: '',
   players: {}, chat: [], sendT: 0, lastSent: null, joinedAt: 0, connected: false,
-  refs: [], hitCd: {},
+  refs: [], hitCd: {}, lobby: [], lobbyT: 0, lobbyBusy: false, open: false, lobbyRef: null,
 
   configured() { return !!(window.SWIN_FIREBASE && window.firebase && window.firebase.initializeApp); },
 
@@ -36,8 +39,9 @@ const Net = {
   colorOf(id) { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0; return NET_COLORS[Math.abs(h) % NET_COLORS.length]; },
 
   // create=true — новая комната со случайным кодом, иначе вход по коду
-  async join(code, create) {
+  async join(code, create, open) {
     if (!this.init()) { this.state = 'error'; this.err = 'Онлайн не настроен'; return; }
+    if (code === NET_LOBBY) { this.state = 'error'; this.err = 'Код 0000 занят под список комнат'; return; }
     if (this.room) this.leave();
     this.state = 'joining'; this.err = '';
     try {
@@ -49,7 +53,11 @@ const Net = {
         if (create && fresh > 0) continue;               // код занят — пробуем другой
         if (!create && fresh === 0) { this.state = 'error'; this.err = `Комнаты ${code} нет или в ней пусто`; return; }
         if (fresh >= NET_MAX) { this.state = 'error'; this.err = `В комнате ${code} уже ${NET_MAX} игроков`; return; }
-        this.enter(code);
+        if (!create) {   // открытая ли комната — смотрим, есть ли она в списке
+          const lob = (await this.withTimeout(this.db.ref('rooms/' + NET_LOBBY + '/players').once('value'), 8000)).val() || {};
+          open = Object.values(lob).some(e => e && String(e.x) === String(code));
+        }
+        this.enter(code, !!open);
         return;
       }
       this.state = 'error'; this.err = 'Не удалось подобрать свободный код, попробуй ещё раз';
@@ -60,7 +68,14 @@ const Net = {
 
   withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('таймаут')), ms))]); },
 
-  enter(code) {
+  enter(code, open) {
+    this.open = open;
+    if (open) {
+      const host = this.lobby.find(r => r.code === code);
+      this.lobbyRef = this.db.ref('rooms/' + NET_LOBBY + '/players/' + this.id);
+      this.lobbyRef.onDisconnect().remove();
+      this.lobbyRef.set({ n: host ? host.name : 'Комната ' + this.name, x: Number(code), y: 0, t: firebase.database.ServerValue.TIMESTAMP });
+    }
     this.room = code; this.state = 'in'; this.players = {}; this.chat = []; this.joinedAt = Date.now();
     const base = this.db.ref('rooms/' + code);
     this.me = base.child('players/' + this.id);
@@ -83,6 +98,7 @@ const Net = {
     for (const r of this.refs) r.off();
     this.refs = [];
     if (this.me) { this.me.onDisconnect().cancel(); this.me.remove(); }
+    if (this.lobbyRef) { this.lobbyRef.onDisconnect().cancel(); this.lobbyRef.remove(); this.lobbyRef = null; }
     this.me = null; this.room = null; this.state = 'off'; this.players = {}; this.chat = [];
   },
 
@@ -238,6 +254,26 @@ const Net = {
       }
       g.restore();
     }
+  },
+
+  async fetchLobby() {
+    if (!this.init() || this.lobbyBusy) return;
+    this.lobbyBusy = true; this.lobbyT = performance.now();
+    try {
+      const all = (await this.withTimeout(this.db.ref('rooms/' + NET_LOBBY + '/players').once('value'), 8000)).val() || {};
+      const rooms = {};
+      for (const k in all) {
+        const e = all[k];
+        if (!e || !e.x) continue;
+        const code = String(e.x).padStart(4, '0');
+        const r = rooms[code] || (rooms[code] = { code, name: e.n || 'Комната', count: 0, t: 0 });
+        r.count++;
+        if ((e.t || 0) < r.t || !r.t) { r.t = e.t || 0; r.name = e.n || r.name; }   // название — от того, кто зашёл первым
+      }
+      this.lobby = Object.values(rooms).filter(r => r.count > 0).sort((a, b) => b.count - a.count);
+      this.lobbyErr = '';
+    } catch (e) { this.lobbyErr = 'Нет связи с сервером'; }
+    this.lobbyBusy = false;
   },
 
   count() { return Object.keys(this.players).length + (this.room ? 1 : 0); },
