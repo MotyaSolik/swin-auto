@@ -518,6 +518,7 @@ function updateCamera(dt) {
 function update(dt) {
   G.time += dt;
   HUD.update(dt);
+  if (G.state !== 'title') Net.update(dt);
   if (G.state === 'title') {
     updateTitle();
     if (G.state !== 'title') return;
@@ -590,6 +591,7 @@ function draw() {
   for (const c of G.cars) if (c.state !== 'wreck' && isOnScreen(c.x, c.y, 60)) drawCar(g, c);
   for (const p of G.peds) if (p.state !== 'down' && isOnScreen(p.x, p.y, 30)) drawPed(g, p);
   if (G.state !== 'title' && !P.car) drawPlayerFoot(g);
+  Net.draw(g);
   FX.draw(g, true);
   Render.drawTrees(g);
   Render.drawBuildings(g);

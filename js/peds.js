@@ -164,7 +164,7 @@ function playerPunch() {
     if ((dx * fx + dy * fy) / d < 0.35) continue;   // только тех, кто впереди
     if (d < bd) { bd = d; best = p; }
   }
-  if (!best) { Sfx.tone(260, 0.08, 'triangle', 0.04, 140); return; }
+  if (!best) { if (!Net.punch(fx, fy)) Sfx.tone(260, 0.08, 'triangle', 0.04, 140); return; }
   hitPed(best, randi(22, 34), fx * 230, fy * 230, true);
 }
 

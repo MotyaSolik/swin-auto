@@ -5,8 +5,8 @@ const PHONE_APPS = [
   { id: 'sms', name: 'Сообщения', icon: '💬', color: '#3f8cff' },
   { id: 'gps', name: 'GPS', icon: '🧭', color: '#ff9a3c' },
   { id: 'bank', name: 'Хрю-Банк', icon: '🐷', color: '#ff6fa8' },
+  { id: 'online', name: 'Онлайн', icon: '🌐', color: '#2fa4ff' },
   { id: 'settings', name: 'Настройки', icon: '⚙️', color: '#8a8296' },
-  { id: 'close', name: 'Убрать', icon: '⬇️', color: '#4a4452' },
 ];
 
 const busyReply = 'Ты уже занят делом. Сначала закончи задание (или брось его: Backspace).';
@@ -96,6 +96,42 @@ const Phone = {
         if (this.waypoint) it.unshift({ label: '✖ Убрать метку', sub: this.waypoint.name, act: () => { this.waypoint = null; HUD.toast('🧭 Метка убрана'); } });
         return it;
       }
+      case 'online': {
+        if (Net.room) { this.screen = 'room'; return this.items(); }
+        if (!Net.configured()) return [{ label: 'Онлайн пока не подключён', sub: 'Нужна база Firebase (см. README)', act() {} }];
+        Net.init();
+        if (Net.state === 'joining') return [{ label: 'Подключаюсь...', sub: 'Секунду', act() {} }];
+        const it = [
+          { label: '🐷 Ник: ' + Net.name, sub: 'Нажми, чтобы сменить', act: () => Net.rerollName() },
+          { label: '➕ Создать комнату', sub: 'Получишь код для друзей', act: () => Net.join(null, true) },
+          { label: '🔢 Войти по коду', sub: 'Код из 4 цифр от друга', act: () => { this.screen = 'keypad'; this.code = ''; this.sel = 0; } },
+        ];
+        if (Net.state === 'error') it.unshift({ label: '⚠ ' + Net.err, color: '#7a3a3a', act: () => { Net.state = 'off'; } });
+        return it;
+      }
+      case 'keypad': return ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', '✓'].map(k => ({
+        label: k, color: k === '✓' ? '#2fa45a' : k === '⌫' ? '#7a3a3a' : '#3a3346',
+        act: () => {
+          this.code = this.code || '';
+          if (k === '⌫') this.code = this.code.slice(0, -1);
+          else if (k === '✓') { if (this.code.length === 4) { Net.join(this.code, false); this.screen = 'online'; this.sel = 0; } }
+          else if (this.code.length < 4) this.code += k;
+        },
+      }));
+      case 'room': {
+        if (!Net.room) { this.screen = 'online'; return this.items(); }
+        const o = playerPos();
+        const it = [{ label: `Комната ${Net.room}`, sub: `Игроков: ${Net.count()}/${NET_MAX} · ${Net.connected ? 'на связи' : 'нет связи...'}`, act() {} }];
+        for (const id in Net.players) {
+          const pl = Net.players[id];
+          it.push({ label: pl.n, face: pl.color, sub: Math.round(dist(o.x, o.y, pl.rx, pl.ry) / 8) + ' м' + (pl.car ? ' · за рулём' : '') + ' · поставить метку',
+            act: () => { this.waypoint = { x: pl.rx, y: pl.ry, name: pl.n, net: id }; HUD.toast('🧭 Метка на ' + pl.n); this.close(); } });
+        }
+        it.push({ label: '💬 Быстрые фразы', act: () => { this.screen = 'phrases'; this.sel = 0; } });
+        it.push({ label: '🚪 Выйти из комнаты', act: () => { Net.leave(); HUD.toast('🌐 Ты вышел из комнаты'); this.screen = 'online'; this.sel = 0; } });
+        return it;
+      }
+      case 'phrases': return NET_PHRASES.map(t => ({ label: t, act: () => { Net.sendChat(t); this.screen = 'room'; this.close(); } }));
       case 'call': return [{ label: this.call && this.call.reply ? 'Положить трубку' : 'Сбросить', color: '#e74c3c', act: () => this.hangup() }];
       default: return [];
     }
@@ -120,6 +156,8 @@ const Phone = {
   back() {
     if (this.screen === 'home') this.close();
     else if (this.screen === 'call') this.hangup();
+    else if (this.screen === 'keypad') { this.screen = 'online'; this.sel = 0; }
+    else if (this.screen === 'phrases') { this.screen = 'room'; this.sel = 0; }
     else { this.screen = 'home'; this.sel = 0; }
   },
 
@@ -146,10 +184,16 @@ const Phone = {
       if (inR(L.up)) { this.sel = Math.max(0, this.scroll - L.visible); return; }
       if (L.back && c.x > L.back.x && c.x < L.back.x + L.back.w && c.y > L.back.y && c.y < L.back.y + L.back.h) { this.back(); return; }
       if (c.x < L.x || c.x > L.x + L.w || c.y < L.y || c.y > L.y + L.h) { this.close(); return; }
+      if (c.y > L.sy + L.sh) { this.screen === 'home' ? this.close() : (this.screen = 'home', this.sel = 0); return; }
+    }
+    if (this.screen === 'keypad') {
+      for (let dgt = 0; dgt <= 9; dgt++) if (hit('Digit' + dgt, 'Numpad' + dgt)) { this.code = (this.code || '') + (this.code && this.code.length >= 4 ? '' : dgt); return; }
+      if (hit('Backspace') && this.code) { this.code = this.code.slice(0, -1); return; }
+      if (hit('Enter', 'NumpadEnter') && this.code && this.code.length === 4) { Net.join(this.code, false); this.screen = 'online'; this.sel = 0; return; }
     }
     if (hit('Escape', 'Backspace')) { this.back(); return; }
     if (hit('KeyT')) { this.close(); return; }
-    const cols = this.screen === 'home' ? 2 : 1;
+    const cols = this.screen === 'home' ? 2 : this.screen === 'keypad' ? 3 : 1;
     if (n) {
       if (hit('ArrowDown', 'KeyS')) this.sel = (this.sel + cols) % n;
       if (hit('ArrowUp', 'KeyW')) this.sel = (this.sel - cols + n) % n;
@@ -164,6 +208,7 @@ const Phone = {
     const w = this.waypoint;
     if (!w) return;
     if (w.car) { if (w.car.dead || P.car === w.car) { this.waypoint = null; return; } w.x = w.car.x; w.y = w.car.y; }
+    if (w.net) { const pl = Net.players[w.net]; if (!pl) { this.waypoint = null; return; } w.x = pl.rx; w.y = pl.ry; }
     if (near(w, 90)) { HUD.toast('🧭 Ты на месте: ' + w.name); this.waypoint = null; }
   },
 
@@ -176,6 +221,9 @@ const Phone = {
     if (this.screen === 'home') {
       const cw = sw / 2, ch = Math.min(cw * 0.95, (sh * 0.85) / 3);
       PHONE_APPS.forEach((a, i) => L.rects.push({ i, x: sx + (i % 2) * cw, y: top + Math.floor(i / 2) * ch, w: cw, h: ch }));
+    } else if (this.screen === 'keypad') {
+      const kt = sy + sh * 0.32, cw = sw / 3, ch = (sy + sh - kt) / 4;
+      for (let i = 0; i < 12; i++) L.rects.push({ i, x: sx + (i % 3) * cw + 3, y: kt + Math.floor(i / 3) * ch + 3, w: cw - 6, h: ch - 6 });
     } else if (this.screen === 'call') {
       L.rects.push({ i: 0, x: sx + sw * 0.15, y: sy + sh - sh * 0.16, w: sw * 0.7, h: sh * 0.12 });
     } else {
@@ -214,7 +262,7 @@ const Phone = {
     g.font = `${fs * 0.8}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, sx + 8, sy + fs);
     g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${'★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
-    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов' }[this.screen];
+    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', room: 'Комната', phrases: 'Фразы' }[this.screen];
     g.textAlign = 'center'; g.font = `${fs * 1.15}px ${FONT}`; g.fillStyle = '#ffb3cf';
     g.fillText(title, sx + sw / 2, sy + sh * 0.1);
     if (L.back) { g.textAlign = 'left'; g.font = `${fs * 1.6}px ${FONT}`; g.fillStyle = '#ffd54a'; g.fillText('‹', sx + 8, sy + sh * 0.105); }
@@ -258,6 +306,10 @@ const Phone = {
       g.fillStyle = '#fff'; g.font = `${fs}px ${FONT}`;
       [`Сюжет: ${Math.min(Missions.storyIdx, STORY.length)} / ${STORY.length}`, `Заданий выполнено: ${G.stats.missions}`, `Розыск: ${Police.stars()} ★`]
         .forEach((t, i) => g.fillText(t, sx + sw / 2, sy + sh * 0.58 + i * fs * 1.6));
+    } else if (this.screen === 'keypad') {
+      const code = (this.code || '').padEnd(4, '_').split('').join(' ');
+      g.textAlign = 'center'; g.font = `${fs * 2.2}px ${FONT}`; g.fillStyle = '#fff';
+      g.fillText(code, sx + sw / 2, sy + sh * 0.26);
     } else if (this.screen === 'call') {
       const c = this.call && this.call.c;
       if (c) {

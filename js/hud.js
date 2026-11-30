@@ -61,6 +61,10 @@ const HUD = {
       g.font = `26px ${FONT}`; outlined(g, this.area.name, tx, 42, '#ffe7a3', '#000', 6);
       g.globalAlpha = 1;
     }
+    if (Net.room) {
+      g.font = `15px ${FONT}`;
+      outlined(g, `🌐 ${Net.room} · ${Net.count()}/${NET_MAX}${Net.connected ? '' : ' · нет связи'}`, tx, 66 + this.toasts.length * 24 + 12, Net.connected ? '#4fc3ff' : '#ff8a8a', '#000', 4);
+    }
     this.toasts.forEach((t, i) => {
       g.globalAlpha = clamp(t.t, 0, 1); g.font = `17px ${FONT}`;
       outlined(g, t.text, tx, 74 + i * 24, '#fff', '#000', 4); g.globalAlpha = 1;
@@ -166,6 +170,7 @@ const HUD = {
     };
     for (const sv of SERVICES) { const p = World.places[sv.id]; if (p) blip(p.x, p.y, sv.color, sv.letter, false, 6); }
     if (!Missions.cur) for (const gv of GIVERS) { const p = World.places[gv.id]; if (p) blip(p.x, p.y, gv.color, gv.letter, gv.kind === 'story' && Missions.storyIdx < STORY.length); }
+    for (const id in Net.players) { const p = Net.players[id]; blip(p.rx, p.ry, p.color, (p.n || '?')[0], true, 6); }
     for (const c of G.cars) if (c.siren) blip(c.x, c.y, (G.time * 6 | 0) % 2 ? '#ff3030' : '#3060ff', null, false, 4);
     const tg = navTarget();
     if (tg) blip(tg.x, tg.y, '#ffd54a', null, true, (G.time * 4 | 0) % 2 ? 7 : 5);
