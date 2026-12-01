@@ -227,7 +227,7 @@ function pedFight(p, dt) {
   else if (p.atkCd <= 0) {
     p.atkCd = rand(0.7, 1.1); p.punchT = 0.18;
     if (P.stun <= 0) {
-      P.hp -= randi(5, 9); P.hurtT = 0;
+      takeHit(randi(5, 9));
       P.vx = dx / d * 160; P.vy = dy / d * 160; P.stun = 0.15;
       FX.text(P.x, P.y - 22, pick(['ТЫЦ!', 'БАЦ!']), '#ff8a8a'); Sfx.noise(0.07, 0.3, 700);
       G.cam.shake = Math.max(G.cam.shake, 2.5);
@@ -247,9 +247,15 @@ function drawHpBar(g, p) {
   g.restore();
 }
 
+// урон игроку: бронежилет забирает на себя 75% каждого удара, пока не кончится
+function takeHit(dmg) {
+  if (P.armor > 0) { const a = Math.min(P.armor, dmg * 0.75); P.armor -= a; dmg -= a; if (P.armor <= 0.5) { P.armor = 0; HUD.say('Бронежилет развалился!', '#7fb2ff', 2); } }
+  P.hp -= dmg; P.hurtT = 0;
+}
+
 function hurtPlayer(dmg, vx, vy) {
   if (G.over) return;
-  P.hp -= dmg; P.stun = 1.1; P.vx = vx; P.vy = vy; P.hurtT = 0;
+  takeHit(dmg); P.stun = 1.1; P.vx = vx; P.vy = vy; P.hurtT = 0;
   Sfx.oink();
   if (P.hp <= 0) { P.hp = 0; Game.wasted('Тебя переехали'); }
 }
@@ -264,7 +270,7 @@ function bodyVsCars(b, isPlayer) {
     if (Math.abs(lx) >= hl || Math.abs(ly) >= hw) continue;
     const sp = c.speed;
     if (sp > 75 && c.state !== 'wreck') {
-      if (isPlayer) { if (P.stun <= 0) hurtPlayer(sp * 0.09, c.vx * 0.8, c.vy * 0.8); }
+      if (isPlayer) { if (P.stun <= 0) hurtPlayer(sp * (c.driver === 'police' ? 0.04 : 0.09), c.vx * 0.8, c.vy * 0.8); }
       else if (b.state !== 'down') knockPed(b, c.vx * 0.85, c.vy * 0.85, c);
     }
     const px = hl - Math.abs(lx), py = hw - Math.abs(ly);

@@ -160,6 +160,7 @@ const HUD = {
     if (!P.car && Weapons.cur() !== 'fist') { g.font = `14px ${FONT}`; g.fillStyle = '#fff'; g.fillText(Weapons.label(), x, y + 30); g.font = `16px ${FONT}`; }
     g.fillStyle = '#333'; g.fillRect(x + 22, y - 6, 150, 12);
     g.fillStyle = P.hp > 30 ? '#ff5c7a' : '#ff2020'; g.fillRect(x + 22, y - 6, 150 * P.hp / 100, 12);
+    if (P.armor > 0) { g.fillStyle = '#7fb2ff'; g.fillRect(x + 22, y - 10, 150 * P.armor / 100, 4); }
     if (P.car) {
       const c = P.car, r = clamp(c.hp / c.m.hp, 0, 1);
       g.fillStyle = '#ddd'; g.fillText('🚗', x - 2, y + 34);

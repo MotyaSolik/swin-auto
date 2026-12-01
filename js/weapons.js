@@ -76,7 +76,7 @@ const Weapons = {
       if (s.id === 'water' && Math.random() < 0.3) FX.add({ type: 'spark', x: s.x, y: s.y, vx: s.vx * 0.1, vy: s.vy * 0.1, life: 0, max: 0.15, size: 2 });
       if (s.enemy) {   // камень от копа: летит в игрока или его машину
         if (!P.car && d2(P.x, P.y, s.x, s.y) < 14 * 14 && !G.over) {
-          P.hp -= s.dmg; P.hurtT = 0; P.vx += s.vx * 0.12; P.vy += s.vy * 0.12;
+          takeHit(s.dmg); P.vx += s.vx * 0.12; P.vy += s.vy * 0.12;
           FX.text(P.x, P.y - 22, 'ЧПОК!', '#ff8a8a'); Sfx.tone(300, 0.06, 'square', 0.05, 120);
           G.cam.shake = Math.max(G.cam.shake, 2);
           if (P.hp <= 0) { P.hp = 0; Game.wasted('Закидали камнями из рогаток ППС'); }
@@ -171,6 +171,9 @@ const Shop = {
   },
   items() {
     const w = Weapons.data(), it = [];
+    it.push({ label: `🦺 Бронежилет — ${fmtMoney(1200)}`, sub: (P.armor || 0) >= 100 ? 'Уже надет, целый' : 'Забирает 75% урона, пока цел. Слетает при аресте и смерти',
+      disabled: (P.armor || 0) >= 100 || P.money < 1200, accent: true,
+      act: () => { P.money -= 1200; P.armor = 100; Sfx.cash(); Sfx.door(); HUD.big('БРОНЕЖИЛЕТ', 'Камни ППС теперь не так страшны', '#7fb2ff', 2.5); Save.save(); } });
     const desc = { sling: 'Урон 20 · медленно, но далеко', water: 'Урон 5 · брызгает очень часто', stun: 'Урон 10 и оглушает на 3 с · бьёт вблизи', scratch: 'Урон 50 · только вплотную' };
     for (const id of ['sling', 'water', 'stun', 'scratch']) {
       const W2 = WEAPONS[id];

@@ -181,12 +181,12 @@ const Net = {
     if (e.k === 'sms') { if (e.m) Phone.sms(e.n || 'Игрок', String(e.m).slice(0, 80), { fromId: e.from, color: this.colorOf(e.from || '') }); return; }
     if (G.state === 'title' || G.over) return;
     if (e.k === 'punch' && !P.car) {
-      P.hp -= clamp(Number(e.dmg) || 9, 0, 50); P.hurtT = 0; P.vx = e.vx || 0; P.vy = e.vy || 0; P.stun = 0.2;
+      takeHit(clamp(Number(e.dmg) || 9, 0, 50)); P.vx = e.vx || 0; P.vy = e.vy || 0; P.stun = 0.2;
       FX.text(P.x, P.y - 22, 'БАЦ!', '#ff8a8a'); Sfx.noise(0.07, 0.3, 700); G.cam.shake = Math.max(G.cam.shake, 3);
       if (P.hp <= 0) { P.hp = 0; Game.wasted(`Тебя вырубил ${e.n}`); }
     } else if (e.k === 'shot' && !P.car) {
       const dmg = clamp(Number(e.dmg) || 0, 0, 25);
-      P.hp -= dmg; P.hurtT = 0;
+      takeHit(dmg);
       FX.text(P.x, P.y - 22, e.w === 'water' ? 'ПЛЮХ!' : e.w === 'stun' ? 'БЗЗТ!' : 'ЧПОК!', e.w === 'water' ? '#7fd4ff' : '#ff8a8a');
       if (e.w === 'stun') { P.stun = STUN_PLAYER; P.vx = 0; P.vy = 0; HUD.say(`${e.n} тебя оглушил!`, '#ffe14d', 2); }
       if (P.hp <= 0) { P.hp = 0; Game.wasted(`Тебя подстрелил ${e.n}`); }

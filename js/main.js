@@ -236,7 +236,7 @@ canvas.addEventListener('mousedown', e => {
 });
 
 // ---------- Состояние ----------
-const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 0, walkT: 0, punchCd: 0, punchT: 0, hurtT: 0 };
+const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, armor: 0, money: 0, stun: 0, walkT: 0, punchCd: 0, punchT: 0, hurtT: 0 };
 const G = {
   state: 'splash', time: 0, splashT: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
   cam: { x: 0, y: 0, z: 1, shake: 0, rot: 0 }, camMode: 'free', view: { x0: 0, y0: 0, x1: 0, y1: 0 },
@@ -293,7 +293,7 @@ const Game = {
     let x, y;
     if (d && d.x !== undefined && !World.solid(d.x, d.y)) { x = d.x; y = d.y; }
     else { const b = World.places.bacon, s = World.nearestTile(b.x, b.y, [TL.WALK]); x = s.x; y = s.y; }
-    P.x = x; P.y = y; P.a = d && d.a || 0; P.hp = d ? clamp(d.hp || 100, 30, 100) : 100; P.car = null; P.stun = 0; P.vx = P.vy = 0;
+    P.x = x; P.y = y; P.a = d && d.a || 0; P.hp = d ? clamp(d.hp || 100, 30, 100) : 100; P.armor = d ? clamp(d.armor || 0, 0, 100) : 0; P.car = null; P.stun = 0; P.vx = P.vy = 0;
     G.cam.x = P.x; G.cam.y = P.y;
     // убираем машины рядом, чтобы всё заспавнилось заново вокруг игрока
     G.cars = G.cars.filter(c => c.parked || d2(c.x, c.y, P.x, P.y) < 1500 * 1500);
@@ -391,7 +391,7 @@ const Game = {
     G.peds = G.peds.filter(p => !p.cop);
     const pl = World.places[type === 'busted' ? 'police' : 'hospital'] || World.places.bacon;
     const s = World.nearestTile(pl.x, pl.y, [TL.WALK]);
-    P.x = s.x; P.y = s.y; P.hp = 100; P.stun = 0; P.vx = P.vy = 0;
+    P.x = s.x; P.y = s.y; P.hp = 100; P.armor = 0; P.stun = 0; P.vx = P.vy = 0;
     G.cam.x = P.x; G.cam.y = P.y;
     HUD.say(type === 'busted' ? 'Отпустили под подписку о невыхрюкивании.' : 'Врачи пришили пятачок обратно. Как новенький!', '#fff', 3.5);
     Save.save();
