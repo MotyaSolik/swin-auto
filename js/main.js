@@ -780,7 +780,7 @@ function drawWin(g) {
 }
 
 // ---------- Заставка студии ----------
-const STUDIO = 'Свинота Studio';
+const STUDIO = 'СВИНОТА Games';
 const studioImg = new Image();
 studioImg.src = 'assets/studio.jpg';
 
