@@ -303,9 +303,12 @@ const Game = {
     G.won = d ? !!d.won : false; G.stats = (d && d.stats) || { missions: 0 };
     G.garage = (d && d.garage) || { owned: false, cars: [] }; G.ach = (d && d.ach) || {};
     G.dodo = (d && d.dodo) || { knows: false, chats: {} };
+    Lights.hackT = 0; Dodo.newsT = 0; Dodo.fillerT = rand(120, 240);
+    if (Net.configured()) Dodo.listen();   // сообщения от друзей в Dodo
     G.weapons = (d && d.weapons) || { owned: {}, cur: 'fist' }; Weapons.shots = [];
     Missions.cur = null; Missions.nextDef = null; Police.clearWanted();
     Phone.msgs = (d && d.msgs) || []; Phone.unread = 0; Phone.waypoint = null;
+    if (G.dodo.order) Phone.waypoint = { x: G.dodo.order.x, y: G.dodo.order.y, name: 'Точка Кабан-Логистик', dealer: true };
     if (d && d.cam) G.camMode = d.cam;
     HUD.shownMoney = P.money;
     let x, y;
@@ -386,6 +389,7 @@ const Game = {
     if (G.over) return;
     const fine = Math.min(P.money, Math.round(200 + P.money * 0.08));
     G.over = { type: 'busted', t: 3.5, fine, reason: 'ППС тебя повязала' };
+    Dodo.news(pick(['Задержан подозреваемый в золотой шляпе. Обещал больше не хрюкать.', 'ППС: «Взяли! Сопротивлялся, кусался, хрюкал». Отпущен под подписку.']), true);
     P.money -= fine;
     if (P.car) { P.car.ctl.th = 0; P.car.ctl.hb = true; }
     Missions.fail('Тебя повязали');
@@ -396,6 +400,7 @@ const Game = {
     if (G.over) return;
     const fine = Math.min(P.money, 150);
     G.over = { type: 'wasted', t: 3.5, fine, reason };
+    Dodo.news(pick(['Свинку в золотой шляпе увезли в больницу. Врачи: «Жить будет, хрюкать — тоже».', 'ДТП в Свинополисе: пострадала свинка в золотой шляпе. Пятачок пришьют обратно.']), true);
     P.money -= fine;
     Missions.fail('Ты хрюкнулся');
     Sfx.jingle(false);
@@ -621,6 +626,7 @@ function update(dt) {
   Phone.tick();
   Ach.tick(dt);
   Dodo.visit();
+  Dodo.tick(dt);
   if (hit('Enter', 'NumpadEnter') && !Missions.giverNear && !G.over && Garage.near()) { Garage.open(); return; }
   if (hit('Enter', 'NumpadEnter') && !Missions.giverNear && !G.over && Shop.near()) { Shop.open(); return; }
   Weapons.update(dt);

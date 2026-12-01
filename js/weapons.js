@@ -166,6 +166,7 @@ const Shop = {
     P.money -= price; Sfx.cash();
     const w = Weapons.data();
     w.owned[id] = true; w.cur = id;
+    Dodo.hint('dealer', 'Кабан-Логистик', 'Переплачиваешь в Хрю-Стволе? Привезём ствол куда скажешь. И тачки берём под заказ. Dodo: 7777', 6000);
     HUD.big(WEAPONS[id].name.toUpperCase(), id === 'scratch' ? 'Урон 50, но только вплотную. Бей кнопкой УДАР' : id === 'stun' ? `Урон ${WEAPONS[id].dmg} и оглушение. Бей вблизи кнопкой ОГОНЬ` : `Урон ${WEAPONS[id].dmg}. Стреляй кнопкой ОГОНЬ`, '#c0392b', 2.5);
     Save.save();
   },

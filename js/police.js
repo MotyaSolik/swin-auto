@@ -36,6 +36,11 @@ const Police = {
       HUD.starPulse = 1.2;
       if (msg) HUD.say(msg, '#ff6b6b', 2);
       if (before === 0) HUD.say(pick(['ППС выехала на вызов!', 'Хрюкополиция в пути!', 'Тебя ищут копы!']), '#6bb8ff', 2.5);
+      if (s >= 3 && before < 3) {
+        Dodo.news(`${Dodo.who()} устроила погоню в районе «${Dodo.area()}». Жителей просят не хрюкать и сидеть дома.`);
+        Dodo.hint('hacker', 'Неизвестный номер', 'Камеры ППС видят тебя. Могу ослепить. За деньги. Dodo: 4040');
+      }
+      if (s === 5 && before < 5) Dodo.news(`В Свинополисе объявлен план «Перехват». ${Dodo.who()} разыскивается по всему городу.`);
       if (s >= 5) dodoFiveStars();
       if (s >= 6) this.nationalThreat(s);
       if (s >= 2 && !this.lawyerSms) { this.lawyerSms = true; setTimeout(() => Phone.sms('Адвокат Свинкин', 'Вижу, у вас проблемы с ППС. Звоните — сниму звезду за $500.'), 3000); }
@@ -53,10 +58,24 @@ const Police = {
     setTimeout(() => Phone.sms('Правительство Свинополиса', govText(nick, lvl)), 1500);
     if (Net.room) for (const id in Net.players) Net.sendEvent(id, 'gov', { nick, lvl });
     Ach.add(t.ach);
+    const who = Net.room ? nick : 'Свинка в золотой шляпе';
+    Dodo.news([
+      `Правительство: ${who} — угроза регионального уровня. Все выезды из города перекрыты, желуди подорожали.`,
+      `${who} — угроза национального уровня! Президент Свинополиса прервал отпуск и вылетел на совещание.`,
+      `${who} — ГЛОБАЛЬНАЯ угроза. ООН (Объединённые Окорока Наций) созывает экстренную сессию.`,
+    ][lvl - 1], true);
+  },
+
+  // минус один уровень розыска (радужные — по одной)
+  dropLevel() {
+    const s = this.stars();
+    this.wanted = s >= 8 ? 25 : s === 7 ? 15 : s === 6 ? 5.5 : s - 1;
+    if (s >= 6) { this.threatLvl = s - 6; this.threat = s > 6; }
+    this.calm = 0; HUD.starPulse = 0.8;
   },
 
   clearWanted() {
-    this.peak = 0; this.threat = false; this.threatLvl = 0; this.fiveSms = false;
+    this.peak = 0; this.threat = false; this.threatLvl = 0; this.fiveSms = false; this.blind = 0;
     this.wanted = 0; this.calm = 0; this.bust = 0;
     for (const c of G.cars) {
       if (c.driver === 'police' && c.ai && c.ai.mode === 'chase') { c.siren = false; if (!attachToLane(c)) c.ai.lost = true; }
@@ -146,16 +165,16 @@ const Police = {
       this.seenT = 0.3;
       this.seen = chasers.some(c => d2(c.x, c.y, o.x, o.y) < 560 * 560 && World.los(c.x, c.y, o.x, o.y));
     }
+    if (this.blind > 0) { this.blind -= dt; this.seen = false; }   // хакер ослепил камеры
     if (this.seen) this.calm = 0;
     else {
       this.calm += dt;
       if (this.calm > (s >= 6 ? 45 : 7 + s * 2.5)) {
         this.calm = 0;
         // радужные гаснут по одной: 8 → середина 7-го уровня, 7 → 6-го, 6 → 5 звёзд
-        this.wanted = s >= 8 ? 25 : s === 7 ? 15 : s === 6 ? 5.5 : s - 1;
-        if (s >= 6) { this.threatLvl = s - 6; this.threat = s > 6; HUD.say('Одна радужная звезда погасла. Пока что.', '#c792ff', 3); }
-        HUD.starPulse = 0.8;
-        if (this.wanted < 1) { if (this.peak >= 3) Ach.add('escapes'); this.wanted = 0; this.clearWanted(); HUD.say('Оторвался! ППС потеряла след.', '#7CFF6B', 2.5); Sfx.jingle(true); }
+        this.dropLevel();
+        if (s >= 6) HUD.say('Одна радужная звезда погасла. Пока что.', '#c792ff', 3);
+        if (this.wanted < 1) { if (this.peak >= 3) { Ach.add('escapes'); Dodo.news(pick(['ППС упустила подозреваемого. Начальник ППС ушёл в отпуск от стыда.', 'Погоня окончена: подозреваемый растворился в городе. ППС: «Мы его почти поймали».'])); } this.wanted = 0; this.clearWanted(); HUD.say('Оторвался! ППС потеряла след.', '#7CFF6B', 2.5); Sfx.jingle(true); }
       }
     }
 

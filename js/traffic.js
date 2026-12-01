@@ -18,6 +18,7 @@ const Lights = {
 
   // цвет для оси: horiz=true — едущие по горизонтали
   color(n, horiz) {
+    if (this.hackT > 0) return 'r';   // хакер из Dodo: все светофоры красные
     const t = (G.time + n.off) % this.PERIOD, half = this.GREEN + this.YELLOW;
     const ewPhase = t < half, local = ewPhase ? t : t - half;
     const mine = ewPhase === horiz;

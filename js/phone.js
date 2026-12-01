@@ -207,24 +207,27 @@ const Phone = {
       });
       case 'dodo': {
         const d = Dodo.data(), it = [{ label: '➕ Добавить чат', color: '#ff7a1a', act: () => { this.screen = 'dodoAdd'; this.sel = 0; } }];
+        if (!d.chats[DODO_NEWS]) Dodo.chat(DODO_NEWS);   // канал новостей есть у всех
+        it.push({ label: '🆔 Твой ID: ' + Dodo.myId(), sub: 'Дай его другу — он сможет тебе писать', color: '#3a3346', act() {} });
         for (const id in d.chats) { const c = d.chats[id], last = c.msgs[c.msgs.length - 1];
           it.push({ label: (c.unread ? '● ' : '') + c.name, face: c.face, sub: last ? (last.me ? 'Вы: ' : '') + last.text : '', act: () => { this.chatId = id; this.screen = 'dodoChat'; this.sel = 0; } }); }
         if (!Object.keys(d.chats).length) it.push({ label: 'Чатов пока нет', sub: 'Добавь контакт по ID', act() {} });
         return it;
       }
       case 'dodoAdd': return [
-        { label: '🔢 По ID', sub: 'Введи 4 цифры ID пользователя', act: () => { this.screen = 'keypad'; this.keypadFor = 'dodo'; this.code = ''; this.sel = 0; } },
+        { label: '🔢 По ID', sub: 'Введи 4 цифры: ID друга или тайного контакта', act: () => { this.screen = 'keypad'; this.keypadFor = 'dodo'; this.code = ''; this.sel = 0; } },
       ];
       case 'dodoChat': {
         const c = Dodo.data().chats[this.chatId];
         if (!c) { this.screen = 'dodo'; return this.items(); }
         if (c.unread) c.unread = 0;
+        if (c.channel) return [{ label: '📢 Только чтение', color: '#3a3346', act() {} }];
         return [
           { label: '⌨️ Написать', color: '#ff7a1a', act: () => askDodo(this.chatId) },
           { label: '⚡ Быстрые сообщения', color: '#3a3346', act: () => { this.screen = 'dodoQuick'; this.sel = 0; } },
         ];
       }
-      case 'dodoQuick': return DODO_QUICK.map(t => ({ label: t, act: () => { Dodo.send(this.chatId, t); this.screen = 'dodoChat'; this.sel = 0; } }));
+      case 'dodoQuick': return Dodo.quick(this.chatId).map(t => ({ label: t, act: () => { Dodo.send(this.chatId, t); this.screen = 'dodoChat'; this.sel = 0; } }));
       case 'chat': {
         if (!Net.room) { this.screen = 'online'; return this.items(); }
         const it = [
@@ -565,6 +568,7 @@ function fakeTerror(t) {
     HUD.big('📵 ЛОЖНЫЙ ТЕРАКТ', 'Номер отследили. Беги!', '#ff4040', 3);
     Sfx.jingle(false);
     Police.crime(1.5, 4);
+    Dodo.news('Ложное сообщение о бомбе в Свинском Банке! Сапёры обнюхали всё и ничего не нашли. ППС ищет шутника.', true);
     Ach.add('prank');
   }, 7000);
 }
