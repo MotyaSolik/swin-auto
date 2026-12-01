@@ -58,7 +58,7 @@ const Touch = {
       L.buttons.push(
         { id: 'KeyE', x: W - pad - cr, y: H - pad - cr * 3.4, r: cr, label: 'СЕСТЬ' },
         { id: 'ShiftLeft', x: W - pad - cr * 3.6, y: H - pad - cr, r: cr, label: 'БЕГ' },
-        { id: 'KeyQ', x: W - pad - cr * 1.15, y: H - pad - cr * 1.15, r: cr * 1.15, label: Weapons.cur() === 'fist' ? 'УДАР' : 'ОГОНЬ' },
+        { id: 'KeyQ', x: W - pad - cr * 1.15, y: H - pad - cr * 1.15, r: cr * 1.15, label: Weapons.cur() === 'fist' || Weapons.cur() === 'scratch' ? 'УДАР' : 'ОГОНЬ' },
         { id: 'KeyR', x: W - pad - cr * 3.6, y: H - pad - cr * 3.4, r: cr * 0.85, label: WEAPONS[Weapons.cur()].icon });
     }
     // маленькие кнопки под звёздами розыска
@@ -448,6 +448,7 @@ function playerInput(dt) {
   if (hit('Digit2')) Weapons.select('sling');
   if (hit('Digit3')) Weapons.select('water');
   if (hit('Digit4')) Weapons.select('stun');
+  if (hit('Digit5')) Weapons.select('scratch');
   if (P.stun > 0) {
     P.stun -= dt;
     moveBody(P, P.vx * dt, P.vy * dt, 7);

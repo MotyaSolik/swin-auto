@@ -154,20 +154,22 @@ function setKO(p) {
 
 function nearCopTo(x, y) { return G.cars.some(k => k.driver === 'police' && k.state === 'ok' && d2(k.x, k.y, x, y) < 450 * 450); }
 
-// Удар игрока кулаком
-function playerPunch() {
+// Удар игрока кулаком (или оружием ближнего боя: чесалка)
+function playerPunch(mw) {
   if (P.punchCd > 0 || P.stun > 0 || P.car || G.over) return;
-  P.punchCd = 0.38; P.punchT = 0.18;
+  P.punchCd = mw ? mw.cd : 0.38; P.punchT = mw ? 0.25 : 0.18;
+  const reach = mw ? mw.reach : 38;
   const fx = Math.cos(P.a), fy = Math.sin(P.a);
   let best = null, bd = 1e9;
   for (const p of G.peds) {
     if (p.state === 'down' || p.dead) continue;
     const dx = p.x - P.x, dy = p.y - P.y, d = Math.hypot(dx, dy);
-    if (d > 38 || d < 0.01) continue;
+    if (d > reach || d < 0.01) continue;
     if ((dx * fx + dy * fy) / d < 0.35) continue;   // только тех, кто впереди
     if (d < bd) { bd = d; best = p; }
   }
-  if (!best) { if (!Net.punch(fx, fy)) Sfx.tone(260, 0.08, 'triangle', 0.04, 140); return; }
+  if (!best) { if (!Net.punch(fx, fy, mw)) Sfx.tone(mw ? 180 : 260, 0.08, 'triangle', 0.04, 140); return; }
+  if (mw) { hitPed(best, mw.dmg, fx * 300, fy * 300, true, { scratch: true }); return; }
   hitPed(best, randi(22, 34), fx * 230, fy * 230, true);
 }
 
@@ -177,6 +179,7 @@ function hitPed(p, dmg, vx, vy, byPlayer, opts = {}) {
   p.hp -= dmg; p.hpShow = 3; p.special = null;
   if (opts.water) { FX.text(p.x, p.y - 22, pick(['ПЛЮХ!', 'БРЫЗЬ!', 'ХЛЮП!']), '#7fd4ff'); Sfx.noise(0.06, 0.12, 2000, 'highpass'); }
   else if (opts.stun) { FX.text(p.x, p.y - 22, 'БЗЗТ!', '#ffe14d'); FX.sparks(p.x, p.y, 6); }
+  else if (opts.scratch) { FX.text(p.x, p.y - 22, pick(['ЧЕСЬ!', 'ШКРЯБ!', 'ХРЯСЬ!']), '#ffb347'); Sfx.noise(0.1, 0.4, 1400); Sfx.tone(110, 0.12, 'square', 0.07, 60); }
   else { FX.text(p.x, p.y - 22, pick(['БАЦ!', 'ХРЯСЬ!', 'БУМ!', 'ПЫЩ!']), '#ffe14d'); Sfx.noise(0.07, 0.35, 900); Sfx.tone(140, 0.1, 'square', 0.06, 70); }
   if (byPlayer && !opts.water) G.cam.shake = Math.max(G.cam.shake, 3);
   if (p.cop) {   // драка с ППС: звёзды всегда, глушитель не спасает

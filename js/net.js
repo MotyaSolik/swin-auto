@@ -181,7 +181,7 @@ const Net = {
     if (e.k === 'sms') { if (e.m) Phone.sms(e.n || 'Игрок', String(e.m).slice(0, 80), { fromId: e.from, color: this.colorOf(e.from || '') }); return; }
     if (G.state === 'title' || G.over) return;
     if (e.k === 'punch' && !P.car) {
-      P.hp -= 9; P.hurtT = 0; P.vx = e.vx || 0; P.vy = e.vy || 0; P.stun = 0.2;
+      P.hp -= clamp(Number(e.dmg) || 9, 0, 50); P.hurtT = 0; P.vx = e.vx || 0; P.vy = e.vy || 0; P.stun = 0.2;
       FX.text(P.x, P.y - 22, 'БАЦ!', '#ff8a8a'); Sfx.noise(0.07, 0.3, 700); G.cam.shake = Math.max(G.cam.shake, 3);
       if (P.hp <= 0) { P.hp = 0; Game.wasted(`Тебя вырубил ${e.n}`); }
     } else if (e.k === 'shot' && !P.car) {
@@ -257,7 +257,7 @@ const Net = {
   },
 
   // удар кулаком по другому игроку (вызывается из playerPunch)
-  punch(fx, fy) {
+  punch(fx, fy, mw) {
     if (!this.room) return false;
     for (const id in this.players) {
       const p = this.players[id];
@@ -265,7 +265,7 @@ const Net = {
       const dx = p.rx - P.x, dy = p.ry - P.y, d = Math.hypot(dx, dy);
       if (d > 40 || d < 0.01 || (dx * fx + dy * fy) / d < 0.35) continue;
       this.hitCd['p' + id] = 0.35;
-      this.sendEvent(id, 'punch', { vx: Math.round(fx * 220), vy: Math.round(fy * 220) });
+      this.sendEvent(id, 'punch', { vx: Math.round(fx * 220), vy: Math.round(fy * 220), dmg: mw ? mw.dmg : 9 });
       FX.text(p.rx, p.ry - 22, 'БАЦ!', '#ffe14d'); Sfx.noise(0.07, 0.35, 900); G.cam.shake = Math.max(G.cam.shake, 3);
       return true;
     }

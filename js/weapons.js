@@ -5,9 +5,10 @@ const WEAPONS = {
   sling: { name: 'Рогатка', icon: '🎯', price: 300, dmg: 20, cd: 0.55, speed: 720, range: 430, spread: 0.02 },
   water: { name: 'Водяной пистолет', icon: '🔫', price: 500, dmg: 5, cd: 0.09, speed: 520, range: 270, spread: 0.12 },
   stun: { name: 'Глушитель', icon: '⚡', price: 800, dmg: 10, cd: 0.8, speed: 950, range: 150, spread: 0 },
+  scratch: { name: 'Чесалка для спины', icon: '🥢', price: 1000, dmg: 50, cd: 0.6, melee: true, reach: 46 },
 };
 const STUN_PED = 3, STUN_PLAYER = 1.5;   // сколько секунд лежит оглушённый
-const WEAPON_ORDER = ['fist', 'sling', 'water', 'stun'];
+const WEAPON_ORDER = ['fist', 'sling', 'water', 'stun', 'scratch'];
 
 const Weapons = {
   cd: 0, shots: [],
@@ -34,6 +35,7 @@ const Weapons = {
   attack() {
     const id = this.cur();
     if (id === 'fist') { playerPunch(); return; }
+    if (id === 'scratch') { playerPunch(WEAPONS.scratch); return; }
     if (this.cd > 0 || P.stun > 0 || P.car || G.over) return;
     const W2 = WEAPONS[id];
     this.cd = W2.cd;
@@ -137,6 +139,13 @@ const Weapons = {
     if (id === 'sling') {
       g.strokeStyle = '#7a4a22'; g.lineWidth = 2;
       g.beginPath(); g.moveTo(6, -6); g.lineTo(10, -6); g.moveTo(10, -6); g.lineTo(13, -9); g.moveTo(10, -6); g.lineTo(13, -3); g.stroke();
+    } else if (id === 'scratch') {   // длинная деревянная палка с ладошкой
+      const sw = P.punchT > 0 ? -0.9 : 0;
+      g.rotate(sw);
+      g.strokeStyle = '#a0703a'; g.lineWidth = 2.2; g.beginPath(); g.moveTo(4, -7); g.lineTo(24, -7); g.stroke();
+      g.fillStyle = '#c8955a'; g.beginPath(); g.ellipse(26, -7, 3, 4, 0, 0, TAU); g.fill();
+      g.strokeStyle = '#7a4a22'; g.lineWidth = 0.8;
+      for (const k of [-2, 0, 2]) { g.beginPath(); g.moveTo(26, -7 + k); g.lineTo(29.5, -7 + k * 1.3); g.stroke(); }
     } else if (id === 'stun') {
       g.fillStyle = '#222'; g.fillRect(6, -8, 9, 4); g.fillStyle = '#ffe14d'; g.fillRect(14, -9, 3, 6);
     } else {
@@ -157,13 +166,13 @@ const Shop = {
     P.money -= price; Sfx.cash();
     const w = Weapons.data();
     w.owned[id] = true; w.cur = id;
-    HUD.big(WEAPONS[id].name.toUpperCase(), id === 'stun' ? `Урон ${WEAPONS[id].dmg} и оглушение. Бей вблизи кнопкой ОГОНЬ` : `Урон ${WEAPONS[id].dmg}. Стреляй кнопкой ОГОНЬ`, '#c0392b', 2.5);
+    HUD.big(WEAPONS[id].name.toUpperCase(), id === 'scratch' ? 'Урон 50, но только вплотную. Бей кнопкой УДАР' : id === 'stun' ? `Урон ${WEAPONS[id].dmg} и оглушение. Бей вблизи кнопкой ОГОНЬ` : `Урон ${WEAPONS[id].dmg}. Стреляй кнопкой ОГОНЬ`, '#c0392b', 2.5);
     Save.save();
   },
   items() {
     const w = Weapons.data(), it = [];
-    const desc = { sling: 'Урон 20 · медленно, но далеко', water: 'Урон 5 · брызгает очень часто', stun: 'Урон 10 и оглушает на 3 с · бьёт вблизи' };
-    for (const id of ['sling', 'water', 'stun']) {
+    const desc = { sling: 'Урон 20 · медленно, но далеко', water: 'Урон 5 · брызгает очень часто', stun: 'Урон 10 и оглушает на 3 с · бьёт вблизи', scratch: 'Урон 50 · только вплотную' };
+    for (const id of ['sling', 'water', 'stun', 'scratch']) {
       const W2 = WEAPONS[id];
       if (w.owned[id]) it.push({ label: `${W2.icon} ${W2.name} — куплено`, sub: desc[id] + ' · нажми, чтобы взять в руки', act: () => { Weapons.select(id); this.close(); } });
       else it.push({ label: `${W2.icon} ${W2.name} — ${fmtMoney(W2.price)}`, sub: desc[id], disabled: P.money < W2.price, accent: true, act: () => this.buy(id, W2.price) });
