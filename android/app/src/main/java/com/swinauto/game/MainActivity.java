@@ -4,9 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.provider.Settings;
-import org.json.JSONArray;
 import org.json.JSONObject;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -31,7 +29,8 @@ import android.webkit.WebViewClient;
 
 /** Обёртка: показывает веб-версию $winAuto из assets на весь экран. */
 public class MainActivity extends Activity {
-    private static final String RELEASES_API = "https://api.github.com/repos/MotyaSolik/swin-auto/releases/latest";
+    private static final String RELEASES_PAGE = "https://github.com/MotyaSolik/swin-auto/releases/latest";
+    private static final String RELEASES_DOWNLOAD = "https://github.com/MotyaSolik/swin-auto/releases/download/";
     private WebView web;
     private boolean pendingInstall = false;
     private volatile boolean downloading = false;
@@ -149,33 +148,28 @@ public class MainActivity extends Activity {
 
     private static String q(String s) { return JSONObject.quote(s == null ? "" : s); }
 
+    // Номер последней версии берём из перенаправления github.com/.../releases/latest → .../tag/apk-N.
+    // Это обычная страница, а не GitHub API: у API лимит 60 запросов в час на IP,
+    // и на мобильном интернете (один IP на тысячи людей) он часто исчерпан → ошибка 403.
     private void doCheckUpdate() {
         HttpURLConnection c = null;
         try {
-            c = (HttpURLConnection) new URL(RELEASES_API).openConnection();
+            c = (HttpURLConnection) new URL(RELEASES_PAGE).openConnection();
+            c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
-            c.setRequestProperty("Accept", "application/vnd.github+json");
+            c.setRequestMethod("HEAD");
             c.setRequestProperty("User-Agent", "SwinAuto-Android");
-            if (c.getResponseCode() != 200) throw new Exception("GitHub ответил " + c.getResponseCode());
-            InputStream in = c.getInputStream();
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] b = new byte[8192];
-            int n;
-            while ((n = in.read(b)) > 0) buf.write(b, 0, n);
-            JSONObject o = new JSONObject(buf.toString("UTF-8"));
-            String tag = o.optString("tag_name", "");
+            int code = c.getResponseCode();
+            String loc = c.getHeaderField("Location");
+            if (code < 300 || code >= 400 || loc == null) throw new Exception("GitHub ответил " + code);
+            String tag = loc.substring(loc.lastIndexOf('/') + 1);          // apk-24
             String digits = tag.replaceAll("\\D", "");
             int latest = digits.isEmpty() ? 0 : Integer.parseInt(digits);
-            String url = "";
-            JSONArray assets = o.optJSONArray("assets");
-            if (assets != null) for (int i = 0; i < assets.length(); i++) {
-                JSONObject a = assets.getJSONObject(i);
-                if (a.optString("name").endsWith(".apk")) { url = a.optString("browser_download_url"); break; }
-            }
+            String url = RELEASES_DOWNLOAD + tag + "/SwinAuto.apk";
             int current = new Bridge().versionCode();
             js("window.onUpdateInfo && window.onUpdateInfo({current:" + current + ",latest:" + latest
-                    + ",url:" + q(url) + ",page:" + q(o.optString("html_url")) + "})");
+                    + ",url:" + q(url) + ",page:" + q(loc) + "})");
         } catch (Exception e) {
             js("window.onUpdateInfo && window.onUpdateInfo({error:" + q(e.getMessage()) + "})");
         } finally {
