@@ -166,6 +166,7 @@ const Phone = {
       }
       case 'sms': {
         const it = [];
+        it.push({ label: '🚓 Написать в ППС · 102', sub: 'Заявление, жалоба или... что похуже', color: '#1d3d8f', act: () => { this.screen = 'sms102'; this.sel = 0; } });
         if (Net.room && Object.keys(Net.players).length) it.push({ label: '✉️ Написать игроку', color: '#2f6fbf', act: () => { this.screen = 'smsTo'; this.sel = 0; } });
         for (const m of this.msgs) it.push({
           label: (m.unread ? '● ' : '') + (m.mine ? '→ ' + m.from : m.from), sub: m.text, face: m.color || (m.mine ? '#8a8296' : '#ffd54a'),
@@ -174,6 +175,12 @@ const Phone = {
         if (!this.msgs.length) it.push({ label: 'Сообщений нет', act() {} });
         return it;
       }
+      case 'sms102': return [
+        { label: '💣 Сообщить о теракте', sub: 'Ложный вызов — это статья!', color: '#8f1d1d', act: () => fakeTerror() },
+        { label: '🐷 Сосед громко хрюкает', sub: 'Обычная жалоба', color: '#1d3d8f', act: () => policeSms('Сосед громко хрюкает по ночам. Примите меры!') },
+        { label: '✏️ Написать своё', sub: 'Любой текст', color: '#1d3d8f', act: () => askPolice() },
+        { label: '‹ Назад', color: '#3a3346', act: () => { this.screen = 'sms'; this.sel = 0; } },
+      ];
       case 'smsread': {
         const m = this.reading, it = [];
         if (m && m.fromId && Net.players[m.fromId]) it.push({ label: '↩ Ответить', color: '#2f6fbf', act: () => askSms(m.fromId) });
@@ -260,7 +267,7 @@ const Phone = {
     else if (this.screen === 'call') this.hangup();
     else if (this.screen === 'keypad' && this.keypadFor === 'dodo') { this.screen = 'dodoAdd'; this.sel = 0; }
     else if (this.screen === 'keypad' || this.screen === 'lobby') { this.screen = 'online'; this.sel = 0; }
-    else if (this.screen === 'smsread' || this.screen === 'smsTo') { this.screen = 'sms'; this.sel = 0; }
+    else if (this.screen === 'smsread' || this.screen === 'smsTo' || this.screen === 'sms102') { this.screen = 'sms'; this.sel = 0; }
     else if (this.screen === 'player') { this.screen = 'room'; this.sel = 0; }
     else if (this.screen === 'dodoAdd' || this.screen === 'dodoChat') { this.screen = 'dodo'; this.sel = 0; }
     else if (this.screen === 'dodoQuick') { this.screen = 'dodoChat'; this.sel = 0; }
@@ -374,7 +381,7 @@ const Phone = {
     g.font = `${fs * 0.8}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, sx + 8, sy + fs);
     g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${Police.stars() >= 6 ? '🌈'.repeat(Police.stars() - 5) : '★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
-    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', smsread: 'SMS', smsTo: 'Кому написать', player: 'Игрок', dodo: '🦤 Dodo', dodoAdd: 'Новый чат', dodoQuick: 'Быстрые', room: 'Комната', phrases: 'Фразы' }[this.screen] || (this.screen === 'ach' ? `🏆 ${Ach.count()}/${ACH.length}` : this.screen === 'dodoChat' ? ((Dodo.data().chats[this.chatId] || {}).name || 'Dodo') : '');
+    const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', smsread: 'SMS', smsTo: 'Кому написать', sms102: '🚓 ППС · 102', player: 'Игрок', dodo: '🦤 Dodo', dodoAdd: 'Новый чат', dodoQuick: 'Быстрые', room: 'Комната', phrases: 'Фразы' }[this.screen] || (this.screen === 'ach' ? `🏆 ${Ach.count()}/${ACH.length}` : this.screen === 'dodoChat' ? ((Dodo.data().chats[this.chatId] || {}).name || 'Dodo') : '');
     const titleFix = this.screen === 'keypad' && this.keypadFor === 'dodo' ? 'ID в Dodo' : null;
     g.textAlign = 'center'; g.font = `${fs * 1.15}px ${FONT}`; g.fillStyle = '#ffb3cf';
     g.fillText(titleFix || title, sx + sw / 2, sy + sh * 0.1);
@@ -456,7 +463,7 @@ const Phone = {
       g.textAlign = it.color ? 'center' : 'left'; g.fillStyle = '#fff';
       if (it.sub) {
         g.font = `${fs * 0.85}px ${FONT}`; g.fillText(it.label, it.color ? r.x + r.w / 2 : tx, r.y + r.h * 0.45);
-        g.font = `${fs * 0.65}px ${FONT}`; g.fillStyle = '#bbb'; g.fillText(it.sub, tx, r.y + r.h * 0.82);
+        g.font = `${fs * 0.65}px ${FONT}`; g.fillStyle = '#bbb'; g.fillText(it.sub, it.color ? r.x + r.w / 2 : tx, r.y + r.h * 0.82);
       } else { g.font = `${fs * 0.9}px ${FONT}`; g.fillText(it.label, it.color ? r.x + r.w / 2 : tx, r.y + r.h * 0.65); }
       g.restore();
     }
@@ -518,4 +525,46 @@ function askDodo(id) {
     title: 'Сообщение в Dodo', max: 80, placeholder: 'Например: ППС',
     done: t => { Dodo.send(id, t); Phone.screen = 'dodoChat'; Phone.sel = 0; },
   });
+}
+
+// ---------- SMS в ППС (102) ----------
+const TERROR_RE = /теракт|бомб|взорв|взрыв|заминир|террор|захват заложник/i;
+function askPolice() {
+  TextInput.ask({
+    title: 'SMS в ППС · 102', max: 80, placeholder: 'Что случилось?',
+    done: t => { if (TERROR_RE.test(t)) fakeTerror(t); else policeSms(t); },
+  });
+}
+
+function policeSms(t) {
+  Phone.sms('ППС · 102', t, { mine: true, color: '#1d3d8f' });
+  Phone.screen = 'sms'; Phone.sel = 0;
+  HUD.toast('✉️ Отправлено в ППС');
+  setTimeout(() => Phone.sms('ППС · 102', pick([
+    'Заявление принято. Срок рассмотрения — 3–5 рабочих лет.',
+    'Спасибо за обращение! Ваш звонок очень важен для нас. Наверное.',
+    'Наряд выехал. Обед закончится — сразу будем.',
+    'Это не к нам. Обратитесь в Свинсовет.',
+  ]), { color: '#1d3d8f' }), 2500);
+}
+
+// ложное сообщение о теракте: ППС быстро вычисляет отправителя
+function fakeTerror(t) {
+  if (G.fakeTerrorT && Date.now() - G.fakeTerrorT < 15000) { HUD.toast('ППС уже едет. Хватит!'); return; }
+  G.fakeTerrorT = Date.now();
+  Phone.sms('ППС · 102', t || 'В Свинском Банке бомба!!! Срочно!!!', { mine: true, color: '#8f1d1d' });
+  Phone.close();
+  HUD.toast('✉️ Отправлено в ППС');
+  setTimeout(() => {
+    Phone.sms('ППС · 102', 'Принято! Сапёры, спецназ и весь наряд выезжают на место!', { color: '#1d3d8f' });
+    HUD.say('🚨 Весь город перекрыт: ППС ищет бомбу!', '#6bb8ff', 3);
+  }, 2500);
+  setTimeout(() => {
+    if (G.state === 'title') return;
+    Phone.sms('ППС · 102', 'Бомбы нет. Зато есть ваш номер. Ложный теракт — статья! Выезжаем к ВАМ.', { color: '#ff4040' });
+    HUD.big('📵 ЛОЖНЫЙ ТЕРАКТ', 'Номер отследили. Беги!', '#ff4040', 3);
+    Sfx.jingle(false);
+    Police.crime(1.5, 4);
+    Ach.add('prank');
+  }, 7000);
 }

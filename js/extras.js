@@ -11,6 +11,7 @@ const ACH = [
   { id: 'threat', name: 'Национальная угроза', desc: 'Зажечь первую радужную звезду', stat: 'threat', goal: 1, reward: 3000 },
   { id: 'threat2', name: 'Континентальная угроза', desc: 'Зажечь вторую радужную звезду', stat: 'threat2', goal: 1, reward: 5000 },
   { id: 'threat3', name: 'Глобальная угроза', desc: 'Зажечь третью радужную звезду', stat: 'threat3', goal: 1, reward: 10000 },
+  { id: 'prank', name: 'Телефонный террорист', desc: 'Сообщить в ППС о ложном теракте', stat: 'prank', goal: 1, reward: 100 },
   { id: 'escape', name: 'Неуловимый', desc: 'Оторваться от погони с 3+ звёздами', stat: 'escapes', goal: 1, reward: 700 },
   { id: 'paint', name: 'Новый образ', desc: 'Перекраситься в Хрю-Покраске', stat: 'paints', goal: 1, reward: 150 },
   { id: 'scrap', name: 'Металлолом', desc: 'Сдать 5 машин в Хрюк-Утиль', stat: 'scraps', goal: 5, reward: 400 },

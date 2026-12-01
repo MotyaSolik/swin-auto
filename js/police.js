@@ -112,6 +112,8 @@ const Police = {
       if (s > 0 && c.ai && c.ai.mode !== 'chase' && d2(c.x, c.y, o.x, o.y) < 1000 * 1000) { c.ai.mode = 'chase'; c.siren = true; }
       if (c.ai && c.ai.mode === 'chase') chasers.push(c);
     }
+    let foot = 0;
+    for (const p of G.peds) if (p.cop && !p.dead) foot++;
     if (s === 0) {
       if (this.wanted > 0) this.wanted = Math.max(0, this.wanted - dt * 0.03);
       if (chasers.length) this.clearWanted();
@@ -122,10 +124,17 @@ const Police = {
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawnT = s >= 4 ? 0.8 : 1.6;
-      if (chasers.length < COPS_BY_STAR[s]) {
+      if (chasers.length + foot < COPS_BY_STAR[s]) {
         const c = spawnLaneCar('police', o.x, o.y, 750, 1150, { driver: 'police' });
         if (c) { c.ai.mode = 'chase'; c.siren = true; }
       }
+    }
+    // копы выходят из машин с рогатками, если игрок рядом и машине не догнать
+    for (const c of chasers) {
+      c.exitT = (c.exitT || 0) - dt;
+      if (c.exitT > 0 || c.speed > 70) continue;
+      const d = dist(c.x, c.y, o.x, o.y);
+      if (d < 300 && (!P.car || P.car.speed < 90) && foot < 4) { copExit(c); foot++; }
     }
     // поле путей до игрока
     this.flowT -= dt;
@@ -157,6 +166,7 @@ const Police = {
       if (P.car) { if (d < 80 && P.car.speed < 40 && c.speed < 140) near = true; }
       else if (d < 75 && c.speed < 160) near = true;
     }
+    if (!P.car) for (const p of G.peds) if (p.cop && p.state !== 'down' && d2(p.x, p.y, o.x, o.y) < 30 * 30) near = true;
     if (near && !G.over) this.bust += dt; else this.bust = Math.max(0, this.bust - dt * 1.5);
     if (this.bust > (P.car ? 1.6 : 0.7)) Game.busted();
   },
@@ -166,4 +176,69 @@ function govText(nick, lvl) {
   const t = THREATS[clamp(lvl, 1, 3) - 1];
   const extra = lvl >= 3 ? ' Все страны мира приведены в боевую готовность.' : lvl === 2 ? ' Соседние государства закрывают границы.' : '';
   return `⚠ Внимание! Игрок «${nick}» объявлен угрозой ${t.level} уровня.${extra} Не приближайтесь, сохраняйте спокойствие, сообщайте в ППС.`;
+}
+
+// ---------- Пешие копы с рогатками ----------
+function copExit(c) {
+  const ca = Math.cos(c.a), sa = Math.sin(c.a);
+  for (const side of [1, -1]) {
+    const x = c.x - sa * side * (c.m.w / 2 + 12), y = c.y + ca * side * (c.m.w / 2 + 12);
+    if (World.solid(x, y)) continue;
+    const p = new Ped(x, y);
+    p.cop = c; p.shirt = '#1d3d8f'; p.hat = '#14285e'; p.skin = '#f4b6c2';
+    p.hp = p.maxHp = 130; p.speed = 120; p.shootT = rand(0.6, 1.2); p.a = c.a;
+    G.peds.push(p);
+    c.driver = null; c.copCar = true; c.copOut = p; c.ctl.th = 0;
+    if (Math.random() < 0.7) p.sayIt(pick(['Стоять, ППС!', 'Руки за пятачок!', 'Ни с места, хрюндель!', 'Ты задержан!']));
+    Sfx.door();
+    return p;
+  }
+  c.exitT = 2;
+  return null;
+}
+
+function copBack(p) {   // коп вернулся в машину
+  const c = p.cop;
+  p.dead = true;
+  c.copOut = null; c.driver = 'police'; c.exitT = 4;
+  if (!c.ai && !attachToLane(c)) return;
+  if (c.ai) { c.ai.mode = Police.stars() > 0 ? 'chase' : c.ai.mode; c.siren = Police.stars() > 0; }
+}
+
+function updateCop(p, dt) {
+  const c = p.cop, o = playerPos();
+  if (p.punchT > 0) p.punchT -= dt;
+  if (p.hpShow > 0) p.hpShow -= dt;
+  if (p.hitT > 0) { p.hitT -= dt; moveBody(p, p.vx * dt, p.vy * dt, 7); const f = Math.exp(-dt * 8); p.vx *= f; p.vy *= f; return; }
+  // машину угнали или разбили — коп становится обычным прохожим в форме
+  if (!c || c.dead || c.state !== 'ok' || c.driver) { p.cop = null; p.state = 'walk'; p.speed = 45; p.tx = p.x; p.ty = p.y; if (c) c.copOut = null; return; }
+  const d = dist(p.x, p.y, o.x, o.y), stars = Police.stars();
+  const back = stars === 0 || G.over || (P.car && (d > 420 || P.car.speed > 160)) || d > 700;
+  let tx = o.x, ty = o.y, sp = p.speed;
+  if (back) {
+    tx = c.x; ty = c.y;
+    if (dist(p.x, p.y, c.x, c.y) < c.m.l / 2 + 16) { copBack(p); return; }
+  } else {
+    const los = World.los(p.x, p.y, o.x, o.y);
+    if (!los) { const f = Police.flowTarget(p.x, p.y); if (f) { tx = f.x; ty = f.y; } }
+    // стреляет из рогатки с 2 звёзд (на одной — просто бежит вязать)
+    p.shootT -= dt;
+    if (stars >= 2 && los && d < 360 && d > 28 && p.shootT <= 0) {
+      p.shootT = rand(0.9, 1.4) / Math.min(2, 1 + (stars - 2) * 0.15);
+      const a = Math.atan2(o.y - p.y, o.x - p.x) + rand(-0.08, 0.08);
+      Weapons.shots.push({ x: p.x + Math.cos(a) * 12, y: p.y + Math.sin(a) * 12, vx: Math.cos(a) * 640, vy: Math.sin(a) * 640,
+        life: 420 / 640, id: 'sling', dmg: 7, enemy: true, ox: p.x, oy: p.y });
+      p.punchT = 0.15;
+      if (isOnScreen(p.x, p.y, 0)) Sfx.tone(650, 0.06, 'triangle', 0.04, 200);
+    }
+    if (d < 22 || (stars >= 2 && los && d < 170 && d > 60)) sp = d < 22 ? 0 : 50;   // держит дистанцию для выстрела
+  }
+  const dx = tx - p.x, dy = ty - p.y, dd = Math.hypot(dx, dy) || 1;
+  p.a = Math.atan2(o.y - p.y, o.x - p.x);
+  if (back) p.a = Math.atan2(dy, dx);
+  if (sp > 0) {
+    const ox = p.x, oy = p.y;
+    moveBody(p, dx / dd * sp * dt, dy / dd * sp * dt, 7);
+    p.t += dt * (Math.abs(p.x - ox) + Math.abs(p.y - oy) > 0.1 ? 1 : 0);
+  }
 }

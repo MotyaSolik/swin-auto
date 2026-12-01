@@ -337,6 +337,10 @@ const Game = {
       if (was === 'police') Police.crime(1, 2, 'Угон машины ППС!');
       else if (nearCop) Police.crime(0.6, 1, 'Угон на глазах у ППС!');
       else Police.crime(0.3, 0);
+    } else if (c.copCar && c.state === 'ok') {
+      c.copCar = false;
+      if (c.copOut) { c.copOut.sayIt(pick(['Эй! Это служебная!', 'Моя машина!!!'])); c.copOut = null; }
+      Ach.add('jacks'); Police.crime(1, 2, 'Угон машины ППС!');
     }
     Ach.add('cars');
     c.driver = 'player'; c.parked = false; c.siren = false; c.ai = null; c.knock = 0;
@@ -383,7 +387,8 @@ const Game = {
     const type = G.over.type; G.over = null;
     if (P.car) { const c = P.car; this.exitCar(true); c.ctl.hb = true; }
     Police.clearWanted();
-    G.cars = G.cars.filter(c => !(c.driver === 'police' && c.ai && c.ai.mode === 'chase') && !(c.ai && c.ai.lost));
+    G.cars = G.cars.filter(c => !(c.driver === 'police' && c.ai && c.ai.mode === 'chase') && !(c.ai && c.ai.lost) && !c.copOut);
+    G.peds = G.peds.filter(p => !p.cop);
     const pl = World.places[type === 'busted' ? 'police' : 'hospital'] || World.places.bacon;
     const s = World.nearestTile(pl.x, pl.y, [TL.WALK]);
     P.x = s.x; P.y = s.y; P.hp = 100; P.stun = 0; P.vx = P.vy = 0;

@@ -81,11 +81,12 @@ function updatePed(p, dt) {
     p.a += p.spin * dt; p.spin *= f;
     p.downT -= dt;
     if (p.downT <= 0) {
-      if (p.ko) { p.dead = true; return; }   // нокаутированный тихо уползает домой
+      if (p.ko) { p.dead = true; if (p.cop) p.cop.copOut = null; return; }   // нокаутированный тихо уползает домой
       p.state = 'flee'; p.flee = 2; p.fx = rand(-1, 1); p.fy = rand(-1, 1);
     }
     return;
   }
+  if (p.cop) { updateCop(p, dt); return; }
   if (p.hpShow > 0) p.hpShow -= dt;
   if (p.atkCd > 0) p.atkCd -= dt;
   if (p.punchT > 0) p.punchT -= dt;
@@ -135,7 +136,8 @@ function knockPed(p, vx, vy, byCar) {
   if (p.hp <= 0) setKO(p);
   if (isOnScreen(p.x, p.y, 0)) Sfx.oink();
   if (Math.random() < 0.6) p.sayIt(pick(SAY_HIT));
-  if (byCar && byCar === P.car) {
+  if (p.cop && byCar && byCar === P.car) { Police.crime(1.5, 2, 'Сбил полицейского!'); p.sayIt(pick(['Офицер ранен!', 'Нападение на ППС!'])); }
+  else if (byCar && byCar === P.car) {
     Ach.add('peds');
     const nearCop = G.cars.some(k => k.driver === 'police' && d2(k.x, k.y, p.x, p.y) < 450 * 450);
     Police.crime(nearCop ? 0.9 : 0.45, 1, nearCop ? 'ППС всё видела!' : null);
@@ -177,6 +179,14 @@ function hitPed(p, dmg, vx, vy, byPlayer, opts = {}) {
   else if (opts.stun) { FX.text(p.x, p.y - 22, 'БЗЗТ!', '#ffe14d'); FX.sparks(p.x, p.y, 6); }
   else { FX.text(p.x, p.y - 22, pick(['БАЦ!', 'ХРЯСЬ!', 'БУМ!', 'ПЫЩ!']), '#ffe14d'); Sfx.noise(0.07, 0.35, 900); Sfx.tone(140, 0.1, 'square', 0.06, 70); }
   if (byPlayer && !opts.water) G.cam.shake = Math.max(G.cam.shake, 3);
+  if (p.cop) {   // драка с ППС: звёзды всегда, глушитель не спасает
+    if (byPlayer) Police.crime(p.hp <= 0 ? 1.5 : opts.water ? 0.25 : 0.7, 2, p.hp <= 0 ? 'Полицейский в нокауте!' : 'Нападение на ППС!');
+    if (p.hp <= 0) { p.vx = vx * 1.4; p.vy = vy * 1.4; p.spin = rand(-10, 10); setKO(p); Sfx.oink(); if (byPlayer) Ach.add('kos'); return; }
+    if (opts.stun) { p.state = 'down'; p.downT = STUN_PED * 0.6; p.vx = vx * 0.3; p.vy = vy * 0.3; p.spin = rand(-4, 4); return; }
+    p.vx = vx * 0.5; p.vy = vy * 0.5; p.hitT = 0.15;
+    if (Math.random() < 0.3) p.sayIt(pick(['Сопротивление при аресте!', 'Ах ты ж!', 'Вызываю подкрепление!', 'Это статья!']));
+    return;
+  }
   const cop = byPlayer && !opts.silent && nearCopTo(p.x, p.y);
   if (opts.silent) byPlayer = byPlayer && 'quiet';
   if (p.hp <= 0) {
@@ -312,7 +322,14 @@ function drawPed(g, p) {
     }
     return;
   }
-  drawPig(g, p.x, p.y, p.a, p.shirt, p.skin, { walk: p.state !== 'idle' ? p.t * (p.state === 'flee' || p.angry > 0 ? 1.8 : 1) : 0, hat: p.hat, punch: p.punchT > 0 });
+  drawPig(g, p.x, p.y, p.a, p.shirt, p.skin, { walk: p.state !== 'idle' ? p.t * (p.state === 'flee' || p.angry > 0 ? 1.8 : 1) : 0, hat: p.hat, punch: p.punchT > 0 && !p.cop });
+  if (p.cop) {   // рогатка в копытце и жетон
+    g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.scale(1.3, 1.3);
+    g.strokeStyle = '#7a4a22'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(6, -6); g.lineTo(10, -6); g.moveTo(10, -6); g.lineTo(13, -9); g.moveTo(10, -6); g.lineTo(13, -3); g.stroke();
+    g.fillStyle = '#ffd54a'; g.beginPath(); g.arc(-2, 3, 1.6, 0, TAU); g.fill();
+    g.restore();
+  }
   drawHpBar(g, p);
   if (p.special === 'wait') {
     const k = Math.sin(G.time * 8) > 0;

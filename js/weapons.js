@@ -72,6 +72,19 @@ const Weapons = {
       if (World.solid(nx, ny)) { s.life = 0; if (s.id === 'water') FX.add({ type: 'smoke', x: s.x, y: s.y, vx: 0, vy: 0, life: 0, max: 0.3, size: 4, grow: 10, c: 200 }); continue; }
       s.x = nx; s.y = ny;
       if (s.id === 'water' && Math.random() < 0.3) FX.add({ type: 'spark', x: s.x, y: s.y, vx: s.vx * 0.1, vy: s.vy * 0.1, life: 0, max: 0.15, size: 2 });
+      if (s.enemy) {   // камень от копа: летит в игрока или его машину
+        if (!P.car && d2(P.x, P.y, s.x, s.y) < 14 * 14 && !G.over) {
+          P.hp -= s.dmg; P.hurtT = 0; P.vx += s.vx * 0.12; P.vy += s.vy * 0.12;
+          FX.text(P.x, P.y - 22, 'ЧПОК!', '#ff8a8a'); Sfx.tone(300, 0.06, 'square', 0.05, 120);
+          G.cam.shake = Math.max(G.cam.shake, 2);
+          if (P.hp <= 0) { P.hp = 0; Game.wasted('Закидали камнями из рогаток ППС'); }
+          s.life = 0;
+        } else if (P.car) {
+          const c = P.car, ca = Math.cos(c.a), sa = Math.sin(c.a), dx = s.x - c.x, dy = s.y - c.y;
+          if (Math.abs(dx * ca + dy * sa) < c.m.l / 2 && Math.abs(-dx * sa + dy * ca) < c.m.w / 2) { FX.sparks(s.x, s.y, 3); damageCar(c, 2); Sfx.tone(1500, 0.04, 'square', 0.03); s.life = 0; }
+        }
+        continue;
+      }
       // прохожие
       for (const p of G.peds) {
         if (p.state === 'down' || p.dead || d2(p.x, p.y, s.x, s.y) > 13 * 13) continue;
