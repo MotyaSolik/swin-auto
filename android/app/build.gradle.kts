@@ -19,7 +19,8 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = "1.0." + versionCode
+        // с 30-й сборки — линейка 1.1: 30 → «1.1», 31 → «1.1.1» и т.д.
+        versionName = if (versionCode >= 30) (if (versionCode == 30) "1.1" else "1.1." + (versionCode - 30)) else "1.0." + versionCode
     }
 
     // Постоянный ключ подписи берётся из секретов GitHub (см. README).
