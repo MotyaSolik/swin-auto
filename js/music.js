@@ -28,7 +28,7 @@ const THEME = {
 };
 
 const Music = {
-  playing: false, out: null, timer: null, step: 0, nextT: 0,
+  playing: false, out: null, timer: null, step: 0, nextT: 0, VOL: 1.6,
 
   hz(m) { return 440 * Math.pow(2, (m - 69) / 12); },
 
@@ -36,9 +36,12 @@ const Music = {
     const c = Sfx.ctx;
     if (!c || this.playing) return;
     this.playing = true;
+    // громкость темы + компрессор, чтобы громко, но без хрипа
     this.out = c.createGain(); this.out.gain.value = 0;
-    this.out.gain.setTargetAtTime(0.55, c.currentTime, 0.8);
-    this.out.connect(Sfx.master);
+    this.out.gain.setTargetAtTime(this.VOL, c.currentTime, 0.8);
+    this.comp = c.createDynamicsCompressor();
+    this.comp.threshold.value = -14; this.comp.ratio.value = 4; this.comp.attack.value = 0.01; this.comp.release.value = 0.25;
+    this.out.connect(this.comp); this.comp.connect(Sfx.master);
     this.step = 0; this.nextT = c.currentTime + 0.1;
     this.timer = setInterval(() => this.pump(c, this.out), 50);
     this.pump(c, this.out);
@@ -49,7 +52,8 @@ const Music = {
     this.playing = false;
     clearInterval(this.timer); this.timer = null;
     const c = Sfx.ctx, out = this.out;
-    if (c && out) { out.gain.setTargetAtTime(0, c.currentTime, fade / 3); setTimeout(() => out.disconnect(), fade * 1000 + 600); }
+    const comp = this.comp; this.comp = null;
+    if (c && out) { out.gain.setTargetAtTime(0, c.currentTime, fade / 3); setTimeout(() => { out.disconnect(); if (comp) comp.disconnect(); }, fade * 1000 + 600); }
     this.out = null;
   },
 
