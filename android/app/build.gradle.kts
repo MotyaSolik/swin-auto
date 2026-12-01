@@ -5,7 +5,7 @@ plugins {
 // Веб-версия игры (index.html + js/) копируется в assets приложения
 val copyWeb by tasks.registering(Sync::class) {
     from(rootDir.parentFile) {
-        include("index.html", "js/**")
+        include("index.html", "js/**", "assets/**")
     }
     into(layout.buildDirectory.dir("webassets"))
 }

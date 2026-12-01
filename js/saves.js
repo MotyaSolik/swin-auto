@@ -147,8 +147,10 @@ function drawTitle(g) {
     g.font = `${15 * Math.min(1, s + 0.2)}px ${FONT}`; g.textAlign = 'center';
     ['↑↓ и Enter — выбор в меню',
       'WASD — ходить и рулить · Пробел — ручник · E — сесть/выйти · Q — удар · T — телефон · M — карта · Esc — пауза']
-      .forEach((l, i) => outlined(g, l, W / 2, H - 50 + i * 24, '#ddd', '#000', 4));
+      .forEach((l, i) => outlined(g, l, W / 2, H - 58 + i * 22, '#ddd', '#000', 4));
   }
+  g.font = `${Math.max(12, 14 * s)}px ${FONT}`; g.textAlign = 'center';
+  outlined(g, 'Разработано ' + STUDIO, W / 2, H - 10, '#ffd54a', '#000', 4);
 }
 
 // ---------- Пауза ----------
@@ -208,7 +210,7 @@ function drawPause(g) {
   if (G.pauseMenu === 'main') {
     const um = Updater.message();
     if (um) for (const l of wrapText(g, um, Math.min(480, W - 32))) { outlined(g, l, W / 2, y, '#ffd54a', '#000', 4); y += 20 * s + 4; }
-    if (y < H - 8) outlined(g, `${appVersion()} · Автосохранение каждые 15 с`, W / 2, y, '#bbb', '#000', 4);
+    if (y < H - 8) outlined(g, `${appVersion()} · © ${STUDIO}`, W / 2, y, '#bbb', '#000', 4);
   } else if (G.pauseMenu === 'save' && Missions.cur && y < H - 8) {
     outlined(g, 'Сейчас идёт задание — оно не сохранится, придётся взять заново.', W / 2, y, '#ffd54a', '#000', 4);
   }

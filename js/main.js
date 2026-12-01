@@ -98,6 +98,7 @@ const Touch = {
       }
       return;
     }
+    if (G.state === 'splash') { if (type === 'start') G.splashSkip = true; return; }
     if (G.state === 'title') { const t = e.changedTouches[0]; if (type === 'start' && t) G.click = { x: t.clientX, y: t.clientY }; return; }
     if (G.state === 'dialog') {
       if (type === 'start') { const t = e.changedTouches[0]; if (t && t.clientY > H * 0.5 && t.clientX < W * 0.3) Pressed.Escape = true; else Pressed.Enter = true; }
@@ -229,6 +230,7 @@ canvas.addEventListener('touchcancel', e => Touch.handle(e, 'end'), { passive: f
 canvas.addEventListener('mouseup', () => { if (G.state === 'minigame') HJ.held = false; });
 canvas.addEventListener('mousedown', e => {
   Sfx.init();
+  if (G.state === 'splash') { G.splashSkip = true; return; }
   if (G.state === 'minigame') { HJ.pointer(e.clientX, e.clientY, true); return; }
   if (G.state === 'title' || G.state === 'pause' || G.state === 'phone' || G.state === 'garage' || G.state === 'shop') G.click = { x: e.clientX, y: e.clientY };
 });
@@ -236,7 +238,7 @@ canvas.addEventListener('mousedown', e => {
 // ---------- Состояние ----------
 const P = { x: 0, y: 0, a: 0, vx: 0, vy: 0, car: null, hp: 100, money: 0, stun: 0, walkT: 0, punchCd: 0, punchT: 0, hurtT: 0 };
 const G = {
-  state: 'title', time: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
+  state: 'splash', time: 0, splashT: 0, cars: [], peds: [], parts: [], skids: [], bubbles: [],
   cam: { x: 0, y: 0, z: 1, shake: 0, rot: 0 }, camMode: 'free', view: { x0: 0, y0: 0, x1: 0, y1: 0 },
   over: null, dialog: null, titleMenu: 'main', pauseMenu: 'main', garage: { owned: false, cars: [] }, ach: {}, spawnT: 0, saveT: 0, won: false, stats: { missions: 0 },
 };
@@ -546,6 +548,12 @@ function update(dt) {
   HUD.update(dt);
   if (G.state !== 'title') Net.update(dt);
   if (TextInput.open) return;   // пока вводим текст, игра на паузе
+  if (G.state === 'splash') {
+    G.splashT += dt;
+    simWorld(dt); manageSpawns(dt); updateCamera(dt);
+    if (G.splashT > 3.4 || G.splashSkip || Object.keys(Pressed).length) { G.state = 'title'; G.splashSkip = false; G.titleFade = 0.6; }
+    return;
+  }
   if (G.state === 'title') {
     updateTitle();
     if (G.state !== 'title') return;
@@ -639,7 +647,8 @@ function draw() {
   drawBubbles(g);
 
   g.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (G.state === 'title') { drawTitle(g); return; }
+  if (G.state === 'splash') { drawSplash(g); return; }
+  if (G.state === 'title') { drawTitle(g); if (G.titleFade > 0) { G.titleFade -= 1 / 60; g.fillStyle = `rgba(0,0,0,${clamp(G.titleFade / 0.6, 0, 1)})`; g.fillRect(0, 0, W, H); } return; }
   HUD.draw(g);
   Touch.draw(g);
   if (G.over) drawOver(g);
@@ -763,6 +772,35 @@ function drawWin(g) {
   outlined(g, 'Enter — продолжить хулиганить', W / 2, H * 0.72, '#ff8fc0', '#000', 5);
 }
 
+// ---------- Заставка студии ----------
+const STUDIO = 'Свинота Studio';
+const studioImg = new Image();
+studioImg.src = 'assets/studio.jpg';
+
+function drawSplash(g) {
+  const t = G.splashT, a = clamp(Math.min(t / 0.6, (3.4 - t) / 0.6), 0, 1);
+  g.fillStyle = '#07050a'; g.fillRect(0, 0, W, H);
+  g.globalAlpha = a;
+  const textH = Math.max(70, H * 0.17);
+  if (studioImg.complete && studioImg.naturalWidth) {
+    const maxH = H - textH - 30, maxW = W - 32;
+    const k = Math.min(maxH / studioImg.naturalHeight, maxW / studioImg.naturalWidth) * (1 + Math.max(0, t - 0.6) * 0.012);
+    const iw = studioImg.naturalWidth * k, ih = studioImg.naturalHeight * k;
+    const ix = (W - iw) / 2, iy = (H - textH - ih) / 2 + 6;
+    g.save(); rrect(g, ix, iy, iw, ih, 18); g.clip();
+    g.drawImage(studioImg, ix, iy, iw, ih);
+    g.restore();
+    g.strokeStyle = 'rgba(255,143,192,0.8)'; g.lineWidth = 3; rrect(g, ix, iy, iw, ih, 18); g.stroke();
+  }
+  g.textAlign = 'center';
+  const fs = clamp(H * 0.065, 22, 46);
+  g.font = `${fs}px ${FONT}`;
+  outlined(g, STUDIO, W / 2, H - textH * 0.48, '#ffd54a', '#000', 6);
+  g.font = `${fs * 0.5}px ${FONT}`;
+  outlined(g, 'представляет', W / 2, H - textH * 0.12, '#ff8fc0', '#000', 4);
+  g.globalAlpha = 1;
+}
+
 // ---------- Запуск ----------
 Game.init();
 let last = performance.now();
@@ -778,6 +816,7 @@ if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"
 
 // Хуки для Android-обёртки (кнопка «Назад» и сворачивание приложения)
 window.androidBack = () => {
+  if (G.state === 'splash') { G.splashSkip = true; return true; }
   if (G.state === 'garage') { Garage.close(); return true; }
   if (G.state === 'shop') { Shop.close(); return true; }
   if (G.state === 'minigame') { HJ.close(false); return true; }
