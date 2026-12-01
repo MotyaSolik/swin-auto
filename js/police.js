@@ -1,16 +1,31 @@
 'use strict';
 // ---------- ППС: Патрульно-Поросячья Служба ----------
-const COPS_BY_STAR = [0, 1, 2, 3, 5, 7, 12];
-// Шестая, радужная звезда: после 5 звёзд розыск копится дальше и при RAINBOW («≈10 звёзд») горит она.
-const RAINBOW = 10, WANTED_CAP = 10.99;
+const COPS_BY_STAR = [0, 1, 2, 3, 5, 7, 12, 14, 16];
+// Радужные звёзды: после 5 звёзд розыск копится дальше. ≈10 звёзд — 1-я радужная (6), ≈20 — 2-я (7), ≈30 — 3-я (8).
+const THREATS = [
+  { at: 10, level: 'национального', title: 'НАЦИОНАЛЬНОГО', ach: 'threat' },
+  { at: 20, level: 'континентального', title: 'КОНТИНЕНТАЛЬНОГО', ach: 'threat2' },
+  { at: 30, level: 'глобального', title: 'ГЛОБАЛЬНОГО', ach: 'threat3' },
+];
+const RAINBOW = 10, WANTED_CAP = 30.99;
 
 const Police = {
   wanted: 0, calm: 0, flow: null, flowT: 0, bust: 0, spawnT: 0, seen: false, seenT: 0,
 
   reset() { this.wanted = 0; this.calm = 0; this.bust = 0; this.seen = false; },
-  stars() { return this.wanted >= RAINBOW ? 6 : Math.min(5, Math.floor(this.wanted)); },
-  // прогресс к радужной звезде (0..1), пока горит 5 звёзд
-  rainbowProgress() { return this.wanted >= 5 && this.wanted < RAINBOW ? (this.wanted - 5) / (RAINBOW - 5) : 0; },
+  stars() {
+    let n = Math.min(5, Math.floor(this.wanted));
+    for (const t of THREATS) if (this.wanted >= t.at) n++;
+    return n;
+  },
+  // прогресс к следующей радужной звезде (0..1) и её описание
+  nextThreat() { return THREATS.find(t => this.wanted < t.at) || null; },
+  rainbowProgress() {
+    const t = this.nextThreat();
+    if (!t || this.wanted < 5) return 0;
+    const from = t.at === 10 ? 5 : t.at - 10;
+    return clamp((this.wanted - from) / (t.at - from), 0, 1);
+  },
 
   crime(amount, minStar = 0, msg = null) {
     const before = this.stars();
@@ -22,26 +37,26 @@ const Police = {
       if (msg) HUD.say(msg, '#ff6b6b', 2);
       if (before === 0) HUD.say(pick(['ППС выехала на вызов!', 'Хрюкополиция в пути!', 'Тебя ищут копы!']), '#6bb8ff', 2.5);
       if (s >= 5) dodoFiveStars();
-      if (s >= 6) this.nationalThreat();
+      if (s >= 6) this.nationalThreat(s);
       if (s >= 2 && !this.lawyerSms) { this.lawyerSms = true; setTimeout(() => Phone.sms('Адвокат Свинкин', 'Вижу, у вас проблемы с ППС. Звоните — сниму звезду за $500.'), 3000); }
     }
   },
 
-  // радужная звезда: тревога на весь город и SMS от правительства всем в комнате
-  nationalThreat() {
-    if (this.threat) return;
-    this.threat = true;
-    const nick = Net.room ? Net.name : 'Свин';
-    const text = `⚠ Внимание! Игрок «${nick}» объявлен угрозой национального уровня. Не приближайтесь, сохраняйте спокойствие, сообщайте в ППС.`;
-    HUD.big('🌈 УГРОЗА НАЦИОНАЛЬНОГО УРОВНЯ', 'Адвокат тут бессилен. Беги и прячься!', '#ff6fa8', 4);
+  // радужная звезда: тревога и SMS от правительства всем в комнате (на каждом новом уровне)
+  nationalThreat(s) {
+    const lvl = s - 5;   // 1..3
+    if ((this.threatLvl || 0) >= lvl) return;
+    this.threatLvl = lvl; this.threat = true;
+    const t = THREATS[lvl - 1], nick = Net.room ? Net.name : 'Свин';
+    HUD.big(`${'🌈'.repeat(lvl)} УГРОЗА ${t.title} УРОВНЯ`, 'Адвокат тут бессилен. Беги и прячься!', '#ff6fa8', 4);
     Sfx.jingle(false); Sfx.tone(880, 0.5, 'square', 0.06, 440); Sfx.tone(880, 0.5, 'square', 0.06, 440, 0.6);
-    setTimeout(() => Phone.sms('Правительство Свинополиса', text), 1500);
-    if (Net.room) for (const id in Net.players) Net.sendEvent(id, 'gov', { nick });
-    Ach.add('threat');
+    setTimeout(() => Phone.sms('Правительство Свинополиса', govText(nick, lvl)), 1500);
+    if (Net.room) for (const id in Net.players) Net.sendEvent(id, 'gov', { nick, lvl });
+    Ach.add(t.ach);
   },
 
   clearWanted() {
-    this.peak = 0; this.threat = false; this.fiveSms = false;
+    this.peak = 0; this.threat = false; this.threatLvl = 0; this.fiveSms = false;
     this.wanted = 0; this.calm = 0; this.bust = 0;
     for (const c of G.cars) {
       if (c.driver === 'police' && c.ai && c.ai.mode === 'chase') { c.siren = false; if (!attachToLane(c)) c.ai.lost = true; }
@@ -127,8 +142,9 @@ const Police = {
       this.calm += dt;
       if (this.calm > (s >= 6 ? 45 : 7 + s * 2.5)) {
         this.calm = 0;
-        this.wanted = s >= 6 ? 5.5 : s - 1;
-        if (s >= 6) { this.threat = false; HUD.say('Радужная звезда погасла. Пока что.', '#c792ff', 3); }
+        // радужные гаснут по одной: 8 → середина 7-го уровня, 7 → 6-го, 6 → 5 звёзд
+        this.wanted = s >= 8 ? 25 : s === 7 ? 15 : s === 6 ? 5.5 : s - 1;
+        if (s >= 6) { this.threatLvl = s - 6; this.threat = s > 6; HUD.say('Одна радужная звезда погасла. Пока что.', '#c792ff', 3); }
         HUD.starPulse = 0.8;
         if (this.wanted < 1) { if (this.peak >= 3) Ach.add('escapes'); this.wanted = 0; this.clearWanted(); HUD.say('Оторвался! ППС потеряла след.', '#7CFF6B', 2.5); Sfx.jingle(true); }
       }
@@ -145,3 +161,9 @@ const Police = {
     if (this.bust > (P.car ? 1.6 : 0.7)) Game.busted();
   },
 };
+
+function govText(nick, lvl) {
+  const t = THREATS[clamp(lvl, 1, 3) - 1];
+  const extra = lvl >= 3 ? ' Все страны мира приведены в боевую готовность.' : lvl === 2 ? ' Соседние государства закрывают границы.' : '';
+  return `⚠ Внимание! Игрок «${nick}» объявлен угрозой ${t.level} уровня.${extra} Не приближайтесь, сохраняйте спокойствие, сообщайте в ППС.`;
+}

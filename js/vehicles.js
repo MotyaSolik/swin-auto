@@ -350,7 +350,7 @@ function aiChase(c, dt) {
   ctl.hb = Math.abs(ad) > 1.1 && v > 220;
   ctl.th = Math.abs(ad) > 1.5 && v > 150 ? -0.3 : 1;
   // на 1–2 звёздах патруль едет медленнее — от него реально уйти
-  if (c.driver === 'police') { const cap = c.m.max * [1, 0.68, 0.78, 0.9, 1, 1, 1.05][Police.stars()]; if (v > cap) ctl.th = 0; }
+  if (c.driver === 'police') { const cap = c.m.max * [1, 0.68, 0.78, 0.9, 1, 1, 1.05, 1.1, 1.15][Police.stars()]; if (v > cap) ctl.th = 0; }
   if (!P.car && dd < 160) ctl.th = v > 70 ? -1 : 0.3; // пешего не давим, а вяжем
   if (ctl.th > 0 && Math.abs(v) < 25) {
     ai.stuck += dt;

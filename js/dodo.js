@@ -52,7 +52,7 @@ const Dodo = {
     if (t === 'ппс') {
       const s = Police.stars();
       if (s === 0) return this.answer(id, 'Вас никто не ищет. Пока что.');
-      if (s >= 6) return this.answer(id, 'Радужная звезда? Нет-нет-нет. Это национальный уровень, я в это не лезу. Прячьтесь.');
+      if (s >= 6) return this.answer(id, `Радужная звезда? Нет-нет-нет. Это ${THREATS[s - 6].level} уровень, я в это не лезу. Прячьтесь.`);
       if (P.money < price) return this.answer(id, `Нужно ${fmtMoney(price)}. Пополните счёт и пишите.`);
       P.money -= price; Sfx.cash();
       if (s - 1 <= 0) Police.clearWanted(); else { Police.wanted = s - 1; Police.calm = 0; }

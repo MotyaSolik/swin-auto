@@ -373,7 +373,7 @@ const Phone = {
     const d = new Date();
     g.font = `${fs * 0.8}px ${FONT}`; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, sx + 8, sy + fs);
-    g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${Police.stars() >= 6 ? '🌈' : '★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
+    g.textAlign = 'right'; g.fillText(`${fmtMoney(P.money)}  ${Police.stars() >= 6 ? '🌈'.repeat(Police.stars() - 5) : '★'.repeat(Police.stars())}`, sx + sw - 8, sy + fs);
     const title = { home: 'Хрю-фон', contacts: 'Контакты', sms: 'Сообщения', gps: 'GPS-навигатор', bank: 'Хрю-Банк', call: 'Вызов', online: 'Онлайн', keypad: 'Код комнаты', lobby: 'Комнаты', chat: 'Чат', smsread: 'SMS', smsTo: 'Кому написать', player: 'Игрок', dodo: '🦤 Dodo', dodoAdd: 'Новый чат', dodoQuick: 'Быстрые', room: 'Комната', phrases: 'Фразы' }[this.screen] || (this.screen === 'ach' ? `🏆 ${Ach.count()}/${ACH.length}` : this.screen === 'dodoChat' ? ((Dodo.data().chats[this.chatId] || {}).name || 'Dodo') : '');
     const titleFix = this.screen === 'keypad' && this.keypadFor === 'dodo' ? 'ID в Dodo' : null;
     g.textAlign = 'center'; g.font = `${fs * 1.15}px ${FONT}`; g.fillStyle = '#ffb3cf';
