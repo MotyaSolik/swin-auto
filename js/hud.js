@@ -71,7 +71,7 @@ const HUD = {
     }
     if (Police.bust > 0.05) {
       g.font = `18px ${FONT}`; g.textAlign = 'right';
-      outlined(g, 'ВЯЖУТ!', w - 20, 118, (G.time * 8 | 0) % 2 ? '#ff4040' : '#fff', '#000', 4);
+      outlined(g, Touch.on ? 'ВЯЖУТ!' : 'ВЯЖУТ! Жми F — сопротивляйся', w - 20, 118, (G.time * 8 | 0) % 2 ? '#ff4040' : '#fff', '#000', 4);
     }
 
     // район / тосты

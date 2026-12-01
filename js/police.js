@@ -12,7 +12,7 @@ const RAINBOW = 10, WANTED_CAP = 30.99;
 const Police = {
   wanted: 0, calm: 0, flow: null, flowT: 0, bust: 0, spawnT: 0, seen: false, seenT: 0,
 
-  reset() { this.wanted = 0; this.calm = 0; this.bust = 0; this.seen = false; },
+  reset() { this.wanted = 0; this.calm = 0; this.bust = 0; this.seen = false; this.grace = 0; this.resisted = false; },
   stars() {
     let n = Math.min(5, Math.floor(this.wanted));
     for (const t of THREATS) if (this.wanted >= t.at) n++;
@@ -167,8 +167,31 @@ const Police = {
       else if (d < 75 && c.speed < 160) near = true;
     }
     if (!P.car) for (const p of G.peds) if (p.cop && p.state !== 'down' && d2(p.x, p.y, o.x, o.y) < 30 * 30) near = true;
-    if (near && !G.over) this.bust += dt; else this.bust = Math.max(0, this.bust - dt * 1.5);
-    if (this.bust > (P.car ? 1.6 : 0.7)) Game.busted();
+    if (this.grace > 0) { this.grace -= dt; near = false; }
+    if (near && !G.over) this.bust += dt; else { this.bust = Math.max(0, this.bust - dt * 1.5); if (!this.bust) this.resisted = false; }
+    if (this.bust > 0.05 && hit('KeyF')) this.resist();
+    if (this.bust > this.bustMax()) Game.busted();
+  },
+  bustMax() { return P.car ? 2.2 : 1.6; },
+
+  // кнопка «СОПРОТИВЛЯТЬСЯ»: жми часто — вырвешься, но розыск растёт
+  resist() {
+    if (G.over) return;
+    if (!this.resisted) { this.resisted = true; this.crime(0.5, 0, 'Сопротивление при аресте!'); }
+    else this.wanted = Math.min(WANTED_CAP, this.wanted + 0.04);
+    this.bust -= 0.28;
+    G.cam.shake = Math.max(G.cam.shake, 3);
+    const o = playerPos();
+    FX.text(o.x + rand(-14, 14), o.y - 26, pick(['РРРА!', 'ПУСТИ!', 'ХРЯ!', 'НЕ ВОЗЬМЁШЬ!']), '#ffb347');
+    Sfx.noise(0.06, 0.3, 800);
+    if (this.bust > 0) return;
+    // вырвался: копы рядом отлетают, пару секунд не схватят
+    this.bust = 0; this.resisted = false; this.grace = 2.2;
+    for (const p of G.peds) if (p.cop && p.state !== 'down' && d2(p.x, p.y, o.x, o.y) < 60 * 60) {
+      const l = dist(p.x, p.y, o.x, o.y) || 1;
+      p.state = 'down'; p.downT = 1.6; p.vx = (p.x - o.x) / l * 220; p.vy = (p.y - o.y) / l * 220; p.spin = rand(-8, 8);
+    }
+    HUD.say('Вырвался! Беги!', '#7CFF6B', 2); Sfx.jingle(true);
   },
 };
 

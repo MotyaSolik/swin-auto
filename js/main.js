@@ -61,6 +61,11 @@ const Touch = {
         { id: 'KeyQ', x: W - pad - cr * 1.15, y: H - pad - cr * 1.15, r: cr * 1.15, label: Weapons.cur() === 'fist' || Weapons.cur() === 'scratch' ? 'УДАР' : 'ОГОНЬ' },
         { id: 'KeyR', x: W - pad - cr * 3.6, y: H - pad - cr * 3.4, r: cr * 0.85, label: WEAPONS[Weapons.cur()].icon });
     }
+    // большая кнопка, пока вяжут
+    if (Police.bust > 0.05) {
+      const bw = 340 * sc, bh = 74 * sc;
+      L.buttons.push({ id: 'KeyF', big: true, rect: true, x: W / 2 - bw / 2, y: H * 0.6, w: bw, h: bh, label: 'СОПРОТИВЛЯТЬСЯ!' });
+    }
     // маленькие кнопки под звёздами розыска
     const yy = sc * 105 + sr;
     L.buttons.push(
@@ -164,7 +169,8 @@ const Touch = {
     if (L.wheel) this.drawWheel(g, L.wheel);
     for (const b of L.buttons) {
       const on = !!Keys[b.id];
-      if (b.rect) this.drawPedal(g, b, on);
+      if (b.big) this.drawResist(g, b, on);
+      else if (b.rect) this.drawPedal(g, b, on);
       else {
         g.globalAlpha = on ? 0.75 : 0.45;
         g.fillStyle = on ? '#ff8fc0' : '#fff'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, TAU); g.fill();
@@ -200,6 +206,18 @@ const Touch = {
     g.fillStyle = '#7a2f45';
     g.beginPath(); g.ellipse(-R * 0.055, R * 0.05, R * 0.03, R * 0.05, 0, 0, TAU); g.ellipse(R * 0.055, R * 0.05, R * 0.03, R * 0.05, 0, 0, TAU); g.fill();
     g.restore();
+  },
+
+  drawResist(g, b, on) {
+    const k = clamp(Police.bust / Police.bustMax(), 0, 1), pulse = 1 + Math.sin(G.time * 14) * 0.03;
+    g.save(); g.translate(b.x + b.w / 2, b.y + b.h / 2); g.scale(on ? 0.94 : pulse, on ? 0.94 : pulse);
+    g.globalAlpha = 0.92;
+    g.fillStyle = on ? '#ff8a3c' : '#d62f2f'; rrect(g, -b.w / 2, -b.h / 2, b.w, b.h, 14); g.fill();
+    g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
+    g.fillStyle = 'rgba(20,40,120,0.85)'; g.fillRect(-b.w / 2 + 10, b.h / 2 - 14, (b.w - 20) * k, 6);   // сколько осталось до наручников
+    g.globalAlpha = 1; g.font = `${Math.round(b.h * 0.36)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    outlined(g, '✊ ' + b.label, 0, -4, '#fff', '#000', 5);
+    g.textBaseline = 'alphabetic'; g.restore();
   },
 
   drawPedal(g, b, on) {
