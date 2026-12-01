@@ -278,6 +278,7 @@ const Game = {
 
   // d — данные сохранения (null = новая игра)
   start(d) {
+    Music.stop(2);
     if (P.car) { const c = P.car; this.exitCar(true); c.dead = true; }
     G.state = 'play'; G.over = null; G.dialog = null; G.titleMenu = 'main'; G.pauseMenu = 'main';
     P.money = d ? d.money || 0 : 0; Missions.storyIdx = d ? d.story || 0 : 0;
@@ -552,6 +553,8 @@ function update(dt) {
   HUD.update(dt);
   if (G.state !== 'title') Net.update(dt);
   if (TextInput.open) return;   // пока вводим текст, игра на паузе
+  // тема играет на заставке и в главном меню
+  if ((G.state === 'splash' || G.state === 'title') && Sfx.ctx && !Music.playing) Music.start();
   if (G.state === 'splash') {
     G.splashT += dt;
     simWorld(dt); manageSpawns(dt); updateCamera(dt);
@@ -807,6 +810,7 @@ function drawSplash(g) {
 
 // ---------- Запуск ----------
 Game.init();
+Sfx.init();   // в Android-приложении звук стартует сразу, в браузере — с первого касания
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
