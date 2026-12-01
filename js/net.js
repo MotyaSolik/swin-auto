@@ -179,7 +179,8 @@ const Net = {
     } else if (e.k === 'shot' && !P.car) {
       const dmg = clamp(Number(e.dmg) || 0, 0, 25);
       P.hp -= dmg; P.hurtT = 0;
-      FX.text(P.x, P.y - 22, e.w === 'water' ? 'ПЛЮХ!' : 'ЧПОК!', e.w === 'water' ? '#7fd4ff' : '#ff8a8a');
+      FX.text(P.x, P.y - 22, e.w === 'water' ? 'ПЛЮХ!' : e.w === 'stun' ? 'БЗЗТ!' : 'ЧПОК!', e.w === 'water' ? '#7fd4ff' : '#ff8a8a');
+      if (e.w === 'stun') { P.stun = STUN_PLAYER; P.vx = 0; P.vy = 0; HUD.say(`${e.n} тебя оглушил!`, '#ffe14d', 2); }
       if (P.hp <= 0) { P.hp = 0; Game.wasted(`Тебя подстрелил ${e.n}`); }
     } else if (e.k === 'run' && !P.car) {
       hurtPlayer(e.dmg || 20, e.vx || 0, e.vy || 0);

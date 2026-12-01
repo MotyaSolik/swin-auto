@@ -278,7 +278,7 @@ const Game = {
     G.won = d ? !!d.won : false; G.stats = (d && d.stats) || { missions: 0 };
     G.garage = (d && d.garage) || { owned: false, cars: [] }; G.ach = (d && d.ach) || {};
     G.dodo = (d && d.dodo) || { knows: false, chats: {} };
-    G.weapons = (d && d.weapons) || { owned: {}, silencer: false, cur: 'fist' }; Weapons.shots = [];
+    G.weapons = (d && d.weapons) || { owned: {}, cur: 'fist' }; Weapons.shots = [];
     Missions.cur = null; Missions.nextDef = null; Police.clearWanted();
     Phone.msgs = (d && d.msgs) || []; Phone.unread = 0; Phone.waypoint = null;
     if (d && d.cam) G.camMode = d.cam;
@@ -435,6 +435,7 @@ function playerInput(dt) {
   if (hit('Digit1')) Weapons.select('fist');
   if (hit('Digit2')) Weapons.select('sling');
   if (hit('Digit3')) Weapons.select('water');
+  if (hit('Digit4')) Weapons.select('stun');
   if (P.stun > 0) {
     P.stun -= dt;
     moveBody(P, P.vx * dt, P.vy * dt, 7);

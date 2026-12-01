@@ -174,6 +174,7 @@ function playerPunch() {
 function hitPed(p, dmg, vx, vy, byPlayer, opts = {}) {
   p.hp -= dmg; p.hpShow = 3; p.special = null;
   if (opts.water) { FX.text(p.x, p.y - 22, pick(['ПЛЮХ!', 'БРЫЗЬ!', 'ХЛЮП!']), '#7fd4ff'); Sfx.noise(0.06, 0.12, 2000, 'highpass'); }
+  else if (opts.stun) { FX.text(p.x, p.y - 22, 'БЗЗТ!', '#ffe14d'); FX.sparks(p.x, p.y, 6); }
   else { FX.text(p.x, p.y - 22, pick(['БАЦ!', 'ХРЯСЬ!', 'БУМ!', 'ПЫЩ!']), '#ffe14d'); Sfx.noise(0.07, 0.35, 900); Sfx.tone(140, 0.1, 'square', 0.06, 70); }
   if (byPlayer && !opts.water) G.cam.shake = Math.max(G.cam.shake, 3);
   const cop = byPlayer && !opts.silent && nearCopTo(p.x, p.y);
@@ -186,6 +187,12 @@ function hitPed(p, dmg, vx, vy, byPlayer, opts = {}) {
       const m = randi(10, 60); P.money += m; FX.cash(p.x, p.y); FX.text(p.x, p.y - 40, '+' + fmtMoney(m)); Sfx.cash();
       if (byPlayer !== 'quiet') Police.crime(cop ? 1 : 0.4, cop ? 1 : 0, cop ? 'Драка на глазах у ППС!' : null);
     }
+    return;
+  }
+  if (opts.stun) {   // оглушён: лежит со звёздочками, потом встаёт и убегает
+    p.state = 'down'; p.downT = STUN_PED; p.vx = vx * 0.3; p.vy = vy * 0.3; p.spin = rand(-4, 4); p.angry = 0;
+    if (Math.random() < 0.6) p.sayIt(pick(['Бзз...', 'Искры из глаз!', 'Ой-ой-ой...']));
+    if (byPlayer && byPlayer !== 'quiet') Police.crime(cop ? 0.6 : 0.15, cop ? 1 : 0, cop ? 'ППС видит драку!' : null);
     return;
   }
   p.vx = vx; p.vy = vy; p.hitT = 0.25; p.state = 'walk';
