@@ -1,16 +1,20 @@
 'use strict';
 // ---------- ППС: Патрульно-Поросячья Служба ----------
-const COPS_BY_STAR = [0, 1, 2, 3, 5, 7];
+const COPS_BY_STAR = [0, 1, 2, 3, 5, 7, 12];
+// Шестая, радужная звезда: после 5 звёзд розыск копится дальше и при RAINBOW («≈10 звёзд») горит она.
+const RAINBOW = 10, WANTED_CAP = 10.99;
 
 const Police = {
   wanted: 0, calm: 0, flow: null, flowT: 0, bust: 0, spawnT: 0, seen: false, seenT: 0,
 
   reset() { this.wanted = 0; this.calm = 0; this.bust = 0; this.seen = false; },
-  stars() { return Math.min(5, Math.floor(this.wanted)); },
+  stars() { return this.wanted >= RAINBOW ? 6 : Math.min(5, Math.floor(this.wanted)); },
+  // прогресс к радужной звезде (0..1), пока горит 5 звёзд
+  rainbowProgress() { return this.wanted >= 5 && this.wanted < RAINBOW ? (this.wanted - 5) / (RAINBOW - 5) : 0; },
 
   crime(amount, minStar = 0, msg = null) {
     const before = this.stars();
-    this.wanted = Math.min(5.99, Math.max(this.wanted + amount, minStar));
+    this.wanted = Math.min(WANTED_CAP, Math.max(this.wanted + amount, minStar));
     this.calm = 0;
     const s = this.stars();
     if (s > before) {
@@ -18,12 +22,26 @@ const Police = {
       if (msg) HUD.say(msg, '#ff6b6b', 2);
       if (before === 0) HUD.say(pick(['ППС выехала на вызов!', 'Хрюкополиция в пути!', 'Тебя ищут копы!']), '#6bb8ff', 2.5);
       if (s >= 5) dodoFiveStars();
+      if (s >= 6) this.nationalThreat();
       if (s >= 2 && !this.lawyerSms) { this.lawyerSms = true; setTimeout(() => Phone.sms('Адвокат Свинкин', 'Вижу, у вас проблемы с ППС. Звоните — сниму звезду за $500.'), 3000); }
     }
   },
 
+  // радужная звезда: тревога на весь город и SMS от правительства всем в комнате
+  nationalThreat() {
+    if (this.threat) return;
+    this.threat = true;
+    const nick = Net.room ? Net.name : 'Свин';
+    const text = `⚠ Внимание! Игрок «${nick}» объявлен угрозой национального уровня. Не приближайтесь, сохраняйте спокойствие, сообщайте в ППС.`;
+    HUD.big('🌈 УГРОЗА НАЦИОНАЛЬНОГО УРОВНЯ', 'Адвокат тут бессилен. Беги и прячься!', '#ff6fa8', 4);
+    Sfx.jingle(false); Sfx.tone(880, 0.5, 'square', 0.06, 440); Sfx.tone(880, 0.5, 'square', 0.06, 440, 0.6);
+    setTimeout(() => Phone.sms('Правительство Свинополиса', text), 1500);
+    if (Net.room) for (const id in Net.players) Net.sendEvent(id, 'gov', { nick });
+    Ach.add('threat');
+  },
+
   clearWanted() {
-    this.peak = 0; this.fiveSms = false;
+    this.peak = 0; this.threat = false; this.fiveSms = false;
     this.wanted = 0; this.calm = 0; this.bust = 0;
     for (const c of G.cars) {
       if (c.driver === 'police' && c.ai && c.ai.mode === 'chase') { c.siren = false; if (!attachToLane(c)) c.ai.lost = true; }
@@ -107,9 +125,10 @@ const Police = {
     if (this.seen) this.calm = 0;
     else {
       this.calm += dt;
-      if (this.calm > 7 + s * 2.5) {
+      if (this.calm > (s >= 6 ? 45 : 7 + s * 2.5)) {
         this.calm = 0;
-        this.wanted = s - 1;
+        this.wanted = s >= 6 ? 5.5 : s - 1;
+        if (s >= 6) { this.threat = false; HUD.say('Радужная звезда погасла. Пока что.', '#c792ff', 3); }
         HUD.starPulse = 0.8;
         if (this.wanted < 1) { if (this.peak >= 3) Ach.add('escapes'); this.wanted = 0; this.clearWanted(); HUD.say('Оторвался! ППС потеряла след.', '#7CFF6B', 2.5); Sfx.jingle(true); }
       }

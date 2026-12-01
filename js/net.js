@@ -170,6 +170,13 @@ const Net = {
       if (v > 0) { P.money += v; Sfx.cash(); Phone.sms(e.n || 'Игрок', `Перевёл тебе ${fmtMoney(v)} 💸`, { fromId: e.from, color: this.colorOf(e.from || '') }); Save.save(); }
       return;
     }
+    if (e.k === 'gov') {
+      const nick = String(e.nick || e.n || 'Игрок').slice(0, 20);
+      Phone.sms('Правительство Свинополиса', `⚠ Внимание! Игрок «${nick}» объявлен угрозой национального уровня. Не приближайтесь, сохраняйте спокойствие, сообщайте в ППС.`);
+      HUD.big('ЧРЕЗВЫЧАЙНАЯ СИТУАЦИЯ', `${nick} — угроза национального уровня 🌈`, '#ff6fa8', 3.5);
+      Sfx.tone(880, 0.5, 'square', 0.05, 440);
+      return;
+    }
     if (e.k === 'sms') { if (e.m) Phone.sms(e.n || 'Игрок', String(e.m).slice(0, 80), { fromId: e.from, color: this.colorOf(e.from || '') }); return; }
     if (G.state === 'title' || G.over) return;
     if (e.k === 'punch' && !P.car) {
@@ -280,7 +287,7 @@ const Net = {
       g.save(); g.translate(p.rx, p.ry); if (G.cam.rot) g.rotate(-G.cam.rot);
       const yy = p.ghost ? -34 : -24;
       g.font = `bold 13px ${FONT}`;
-      outlined(g, (this.richest() === id ? '👑 ' : '') + p.n + (p.w ? ' ' + '★'.repeat(p.w) : ''), 0, yy, p.color, '#000', 4);
+      outlined(g, (this.richest() === id ? '👑 ' : '') + p.n + (p.w >= 6 ? ' 🌈' : p.w ? ' ' + '★'.repeat(p.w) : ''), 0, yy, p.color, '#000', 4);
       if (p.say && p.sayT > 0) {
         g.font = `bold 12px ${FONT}`;
         const w = g.measureText(p.say).width + 12;

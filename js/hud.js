@@ -44,6 +44,24 @@ const HUD = {
       const pulse = this.starPulse > 0 && on ? 1 + Math.sin(this.starPulse * 20) * 0.25 : 1;
       this.star(g, w - 32 - (4 - i) * 34, 80, 13 * pulse, on ? (flash ? '#8a7a2a' : '#ffd54a') : 'rgba(0,0,0,0.35)', on ? '#5a3d00' : 'rgba(255,255,255,0.35)');
     }
+    // шестая радужная звезда и шкала к ней
+    if (s >= 6) {
+      const hue = (G.time * 160) % 360, r = 30 + Math.sin(G.time * 6) * 3, sx = w - 32 - 4 * 34 - 54, sy = 80;
+      g.save();
+      g.shadowColor = `hsl(${hue},100%,60%)`; g.shadowBlur = 18;
+      const gr = g.createLinearGradient(sx - r, sy - r, sx + r, sy + r);
+      for (let k = 0; k <= 6; k++) gr.addColorStop(k / 6, `hsl(${(hue + k * 60) % 360},100%,60%)`);
+      this.star(g, sx, sy, r, gr, '#fff');
+      g.restore();
+    } else if (Police.rainbowProgress() > 0) {
+      const k = Police.rainbowProgress(), bw = 34 * 5 - 8, bx = w - 32 - 4 * 34 - 13, by = 98;
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(bx, by, bw, 6);
+      const gr = g.createLinearGradient(bx, 0, bx + bw, 0);
+      for (let q = 0; q <= 6; q++) gr.addColorStop(q / 6, `hsl(${(G.time * 120 + q * 60) % 360},100%,60%)`);
+      g.fillStyle = gr; g.fillRect(bx, by, bw * k, 6);
+      g.font = `14px ${FONT}`; g.textAlign = 'right';   // подпись слева от звёзд, чтобы не налезать на кнопки
+      outlined(g, `🌈 угроза ${Math.floor(k * 100)}%`, w - 32 - 4 * 34 - 22, 86, '#fff', '#000', 3);
+    }
     if (Phone.unread && !Touch.on) {
       g.font = `17px ${FONT}`; g.textAlign = 'right';
       outlined(g, `📱 ${Phone.unread} SMS · T`, w - 20, Police.bust > 0.05 ? 146 : 118, (G.time * 2 | 0) % 2 ? '#fff' : '#ffd54a', '#000', 4);

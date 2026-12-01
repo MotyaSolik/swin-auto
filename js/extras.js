@@ -8,6 +8,7 @@ const ACH = [
   { id: 'peds', name: 'Кегельбан', desc: 'Сбить машиной 50 прохожих', stat: 'peds', goal: 50, reward: 500 },
   { id: 'ko', name: 'Боксёр', desc: 'Нокаутировать 20 прохожих', stat: 'kos', goal: 20, reward: 500 },
   { id: 'stars5', name: 'Враг народа', desc: 'Получить 5 звёзд розыска', stat: 'maxstars', goal: 5, reward: 1000 },
+  { id: 'threat', name: 'Национальная угроза', desc: 'Зажечь радужную шестую звезду', stat: 'threat', goal: 1, reward: 3000 },
   { id: 'escape', name: 'Неуловимый', desc: 'Оторваться от погони с 3+ звёздами', stat: 'escapes', goal: 1, reward: 700 },
   { id: 'paint', name: 'Новый образ', desc: 'Перекраситься в Хрю-Покраске', stat: 'paints', goal: 1, reward: 150 },
   { id: 'scrap', name: 'Металлолом', desc: 'Сдать 5 машин в Хрюк-Утиль', stat: 'scraps', goal: 5, reward: 400 },

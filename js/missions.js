@@ -355,6 +355,7 @@ const Missions = {
       if (p && near(p, 70) && c.speed < 140) {
         this.serviceCd = 6;
         if (c.state !== 'ok') { HUD.say('Горящие тачки не красим!', '#ff6b6b', 2); return; }
+        if (Police.stars() >= 6) { HUD.say('Хрю-Покраска: «С радужной звездой? Нас всех посадят! Уезжай!»', '#ff6b6b', 3); return; }
         const price = Police.stars() > 0 ? 250 : 100;
         if (P.money < price) { HUD.say(`Покраска стоит ${fmtMoney(price)}. Денег нет — иди работай!`, '#ff6b6b', 2.5); return; }
         P.money -= price; c.color = pick(CAR_COLORS.filter(x => x !== c.color)); c.hp = c.m.hp; Ach.add('paints');
