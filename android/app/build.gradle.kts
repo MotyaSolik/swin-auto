@@ -18,9 +18,10 @@ android {
         applicationId = "com.swinauto.game"
         minSdk = 24
         targetSdk = 35
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        // с 30-й сборки — линейка 1.1: 30 → «1.1», 31 → «1.1.1» и т.д.
-        versionName = if (versionCode >= 30) (if (versionCode == 30) "1.1" else "1.1." + (versionCode - 30)) else "1.0." + versionCode
+        val vc: Int = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+        versionCode = vc
+        // с 31-й сборки — линейка 1.1: 31 → «1.1», 32 → «1.1.1» и т.д.
+        versionName = if (vc >= 31) (if (vc == 31) "1.1" else "1.1." + (vc - 31)) else "1.0." + vc
     }
 
     // Постоянный ключ подписи берётся из секретов GitHub (см. README).
