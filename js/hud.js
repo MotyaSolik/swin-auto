@@ -62,7 +62,7 @@ const HUD = {
       for (let q = 0; q <= 6; q++) gr.addColorStop(q / 6, `hsl(${(G.time * 120 + q * 60) % 360},100%,60%)`);
       g.fillStyle = gr; g.fillRect(bx, by, bw * k, 6);
       g.font = `14px ${FONT}`; g.textAlign = 'right';   // подпись слева от звёзд, чтобы не налезать на кнопки
-      const name = { 10: 'нац.', 20: 'континент.', 30: 'глобальная' }[nt.at];
+      const name = { 10: 'регион.', 20: 'нац.', 30: 'глобальная' }[nt.at];
       outlined(g, `🌈 ${name} угроза ${Math.floor(k * 100)}%`, (nR ? rx0 - (nR - 1) * 64 - 40 : w - 32 - 4 * 34 - 22), 86, '#fff', '#000', 3);
     }
     if (Phone.unread && !Touch.on) {
