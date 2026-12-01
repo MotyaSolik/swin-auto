@@ -297,6 +297,11 @@ function aiTraffic(c, dt) {
       if (Math.abs(lat) < rad && al < block) { block = al; blocker = obj || null; }
     };
     for (const o of G.cars) if (o !== c && Math.abs(o.x - c.x) < 260 && Math.abs(o.y - c.y) < 260) chk(o.x, o.y, (c.m.w + o.m.w) / 2 - 2, o);
+    for (const id in Net.players) {   // машины и свинки друзей в онлайне
+      const np = Net.players[id];
+      if (Math.abs(np.rx - c.x) > 260 || Math.abs(np.ry - c.y) > 260) continue;
+      if (np.ghost) chk(np.rx, np.ry, (c.m.w + np.ghost.m.w) / 2 - 2, null); else chk(np.rx, np.ry, c.m.w / 2 + 10, null);
+    }
     for (const p of G.peds) if (p.state !== 'down' && Math.abs(p.x - c.x) < 200 && Math.abs(p.y - c.y) < 200) chk(p.x, p.y, c.m.w / 2 + 8);
     if (!P.car && G.state === 'play') chk(P.x, P.y, c.m.w / 2 + 10);
     if (block < 1e9) {
@@ -372,7 +377,7 @@ function spawnLaneCar(model, fx, fy, minD, maxD, opts = {}) {
     if (j >= 0) { dir = Math.random() < 0.5 ? 0 : 2; road = j; py = World.laneY(dir, j); px = x; }
     else if (i >= 0) { dir = Math.random() < 0.5 ? 1 : 3; road = i; px = World.laneX(dir, i); py = y; }
     else continue;
-    if (!opts.visible && isOnScreen(px, py, 90)) continue;
+    if (!opts.visible && isOnScreen(px, py, 260)) continue;   // с запасом: камера отъезжает на скорости
     if (G.cars.some(c => d2(c.x, c.y, px, py) < 110 * 110)) continue;
     const c = new Car(model, px, py, dir * Math.PI / 2, opts.color);
     c.driver = opts.driver || 'ai';

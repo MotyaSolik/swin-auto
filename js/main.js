@@ -265,10 +265,14 @@ const Game = {
     P.x = s.x; P.y = s.y;
     G.cam.x = World.N * T / 2; G.cam.y = World.N * T / 2;
     this.updateView();
-    for (const sp of World.parkSpots) {
-      const c = new Car(pick(['compact', 'sedan', 'sedan', 'pickup', 'sports', 'compact', 'taxi']), sp.x, sp.y, sp.a);
-      c.parked = true; G.cars.push(c);
-    }
+    // припаркованные машины одинаковые у всех игроков: модель и цвет зависят только от места
+    const PARK_MIX = ['compact', 'sedan', 'sedan', 'pickup', 'sports', 'compact', 'taxi'];
+    World.parkSpots.forEach((sp, k) => {
+      const m = PARK_MIX[Math.floor(hash2(k, 11) * PARK_MIX.length)];
+      const col = m === 'taxi' ? null : CAR_COLORS[Math.floor(hash2(k, 29) * CAR_COLORS.length)];
+      const c = new Car(m, sp.x, sp.y, sp.a, col);
+      c.parked = true; c.spot = k; G.cars.push(c);
+    });
     for (let i = 0; i < 30; i++) spawnLaneCar(pick(TRAFFIC_MIX), G.cam.x, G.cam.y, 0, 1400, { visible: true });
   },
 
@@ -492,7 +496,7 @@ function manageSpawns(dt) {
   for (const c of G.cars) if (c.driver && c.driver !== 'player' && c.ai && c.ai.mode === 'traffic' && d2(c.x, c.y, o.x, o.y) < 1500 * 1500) traffic++;
   if (traffic < 22) {
     const isCop = Math.random() < 0.07;
-    spawnLaneCar(isCop ? 'police' : pick(TRAFFIC_MIX), o.x, o.y, 700, 1300, { driver: isCop ? 'police' : 'ai' });
+    spawnLaneCar(isCop ? 'police' : pick(TRAFFIC_MIX), o.x, o.y, 850, 1400, { driver: isCop ? 'police' : 'ai' });
   }
   // пешеходы
   let peds = 0;

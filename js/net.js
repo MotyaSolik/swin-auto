@@ -205,6 +205,18 @@ const Net = {
       p.rx += (tx - p.rx) * k; p.ry += (ty - p.ry) * k;
       p.ra += angDiff(p.ra, p.a) * k;
       if (p.sayT > 0) p.sayT -= dt;
+      // друг сел в машину или вышел из неё: подгоняем наш мир, чтобы машины не появлялись из воздуха
+      if (p.prevCar !== undefined && p.prevCar !== p.car) {
+        if (p.car && !p.prevCar) {   // сел — убираем похожую машину рядом, будто он её и угнал
+          let best = null, bd = 90 * 90;
+          for (const c of G.cars) { if (c === P.car || c.mission) continue; const d = d2(c.x, c.y, p.rx, p.ry); if (d < bd) { bd = d; best = c; } }
+          if (best) best.dead = true;
+        } else if (!p.car && p.prevCar && MODELS[p.prevCar] && p.ghost) {   // вышел — его машина остаётся стоять
+          const g = p.ghost, c = new Car(p.prevCar, g.x, g.y, g.a, g.color);
+          if (!carHitsWorld(c, c.x, c.y, c.a)) { c.parked = true; G.cars.push(c); }
+        }
+      }
+      p.prevCar = p.car;
       // «призрак» машины для отрисовки и столкновений
       if (p.car && MODELS[p.car]) {
         if (!p.ghost || p.ghost.model !== p.car) { p.ghost = new Car(p.car, p.rx, p.ry, p.ra, p.cc); p.ghost.driver = 'net'; }
