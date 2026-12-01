@@ -134,7 +134,7 @@ const Police = {
       c.exitT = (c.exitT || 0) - dt;
       if (c.exitT > 0 || c.speed > 70) continue;
       const d = dist(c.x, c.y, o.x, o.y);
-      if (d < 300 && (!P.car || P.car.speed < 90) && foot < 4) { copExit(c); foot++; }
+      if (d < 300 && (!P.car || P.car.speed < 90) && foot < (s >= 4 ? 3 : 2)) { copExit(c); foot++; }
     }
     // поле путей до игрока
     this.flowT -= dt;
@@ -224,10 +224,10 @@ function updateCop(p, dt) {
     // стреляет из рогатки с 2 звёзд (на одной — просто бежит вязать)
     p.shootT -= dt;
     if (stars >= 2 && los && d < 360 && d > 28 && p.shootT <= 0) {
-      p.shootT = rand(0.9, 1.4) / Math.min(2, 1 + (stars - 2) * 0.15);
-      const a = Math.atan2(o.y - p.y, o.x - p.x) + rand(-0.08, 0.08);
+      p.shootT = rand(1.4, 2.0) / Math.min(1.3, 1 + (stars - 2) * 0.05);
+      const a = Math.atan2(o.y - p.y, o.x - p.x) + rand(-0.14, 0.14);   // мажут, особенно издалека
       Weapons.shots.push({ x: p.x + Math.cos(a) * 12, y: p.y + Math.sin(a) * 12, vx: Math.cos(a) * 640, vy: Math.sin(a) * 640,
-        life: 420 / 640, id: 'sling', dmg: 7, enemy: true, ox: p.x, oy: p.y });
+        life: 420 / 640, id: 'sling', dmg: 5, enemy: true, ox: p.x, oy: p.y });
       p.punchT = 0.15;
       if (isOnScreen(p.x, p.y, 0)) Sfx.tone(650, 0.06, 'triangle', 0.04, 200);
     }
