@@ -65,6 +65,8 @@ assets/studio.jpg          картинка студии
   нового рендера поверх той же симуляции.
 - Звук и музыка — только синтез (никаких файлов), графика — только canvas-рисование.
 
+Браузерная версия: GitHub Pages с той же ветки — https://motyasolik.github.io/swin-auto/ (репо публичный). Есть `manifest.webmanifest` и иконки `assets/icon-192/512.png`, полный экран по касанию и подсказка «Поверни телефон» (объект `WebFS` в main.js). Из облачной сессии сам сайт github.io не открывается (прокси).
+
 ## 3. Android-обёртка
 
 `android/` — Gradle (Kotlin DSL), Java. `applicationId = com.swinauto.game`, minSdk 24,

@@ -743,7 +743,7 @@ const Updater = {
     }
   },
   label() {
-    const v = this.info ? '1.0.' + this.info.latest : '';
+    const n = this.info ? this.info.latest : 0, v = !n ? '' : n < 31 ? '1.0.' + n : n === 31 ? '1.1' : '1.1.' + (n - 31);
     switch (this.state) {
       case 'checking': return '…  Проверяю обновления';
       case 'available': return `⬇  Скачать версию ${v}`;
@@ -844,11 +844,32 @@ Sfx.init();   // в Android-приложении звук стартует ср�
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  try { update(dt); draw(); }
+  try { update(dt); draw(); WebFS.hint(); }
   catch (e) { console.error(e); }
   for (const k in Pressed) delete Pressed[k];
   requestAnimationFrame(frame);
 }
+// ---------- Браузерная версия (GitHub Pages): полный экран, горизонталь, подсказка «поверни» ----------
+const WebFS = {
+  go() {
+    if (window.Android || !Touch.on || !document.fullscreenEnabled || document.fullscreenElement) return;
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* не везде можно */ } })
+      .catch(() => {});
+  },
+  hint() {
+    if (window.Android || !Touch.on || H <= W) return;
+    const g = ctx;
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.fillStyle = 'rgba(10,8,14,0.92)'; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center'; g.font = `64px sans-serif`; g.fillStyle = '#fff';
+    g.save(); g.translate(W / 2, H / 2 - 50); g.rotate(Math.sin(performance.now() / 400) * 0.6 - 0.6); g.fillText('📱', 0, 22); g.restore();
+    g.font = `22px ${FONT}`; outlined(g, 'Поверни телефон', W / 2, H / 2 + 40, '#ff8fc0', '#000', 5);
+    g.font = `15px ${FONT}`; outlined(g, 'В $winAuto играют горизонтально', W / 2, H / 2 + 68, '#fff', '#000', 4);
+  },
+};
+canvas.addEventListener('touchend', () => WebFS.go(), { passive: true });   // полный экран — только по касанию
+
 requestAnimationFrame(frame);
 if (document.fonts && document.fonts.load) document.fonts.load(`20px "Russo One"`).catch(() => {});
 
